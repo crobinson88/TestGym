@@ -94,6 +94,7 @@ Session persists indefinitely (`persistSession: true`). Sign in once per device.
 
 1. UI mutation → `db.sets.put(row)` with `sync_status='pending'`, `updated_at=now`. Returns instantly.
 2. Outbox worker drains pending rows to Supabase whenever `navigator.onLine`. On success → `sync_status='synced'`. On failure → exponential backoff.
+   - Pull is incremental (rows newer than a per-table `last_pull_*` mark in `db.meta`). **Self-heal**: before pulling, each table's local row count is checked against the server's (`count: exact, head: true`, run in parallel); fewer local rows than the server holds means rows went missing behind the mark (storage eviction, half-cleared IndexedDB), so that table is refetched in full (`hasMissingRows` in `sync/pull.ts`, tested). Local holding more is fine — unpushed writes.
 3. Realtime subscription on `sets`, `exercises`, `categories` upserts incoming rows into Dexie if `remote.updated_at > local.updated_at` (LWW). Otherwise insert into `conflicts` and keep local.
 4. Soft deletes propagate via `deleted_at`.
 

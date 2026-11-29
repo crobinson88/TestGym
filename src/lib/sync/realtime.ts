@@ -109,11 +109,17 @@ export interface RealtimeDeps {
 
 export function createRealtime({ client, db, log }: RealtimeDeps) {
   const channels: RealtimeChannel[] = [];
+  let generation = 0;
 
   function start(onApplied?: (table: SyncTable) => void) {
+    // supabase-js hands back an existing channel when the topic matches, and a
+    // stop() racing a restart may not have finished removing the old one — adding
+    // callbacks to that already-subscribed channel throws. A fresh topic per start
+    // sidesteps it.
+    generation += 1;
     for (const table of SYNC_TABLES) {
       const ch = client
-        .channel(`sync:${table}`)
+        .channel(`sync:${table}:${generation}`)
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table },
