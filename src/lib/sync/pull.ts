@@ -30,7 +30,7 @@ import type {
   TimeTaskRow,
 } from "../database.types";
 import type { Client, Logger, PullResult, SyncTable } from "./types";
-import { SYNC_TABLES } from "./types";
+import { DEXIE_TABLE, SYNC_TABLES } from "./types";
 
 const PAGE_SIZE = 1000;
 
@@ -510,6 +510,25 @@ export function createPull({ client, db, log }: PullDeps) {
     await db.meta.put({ key: META_KEYS[table], value, updated_at: new Date().toISOString() });
   }
 
+  // An incremental pull only asks for rows newer than the mark, so a device whose
+  // local copy lost rows (browser storage eviction, a half-cleared IndexedDB) while
+  // keeping its marks would never get them back. Every row ever pulled stays local
+  // (deletes are soft), so fewer local rows than the server holds means some are
+  // missing — refetch that table in full. Local can legitimately hold more (pending
+  // writes not pushed yet). Any failure here just keeps the incremental pull.
+  async function hasMissingRows(table: SyncTable): Promise<boolean> {
+    try {
+      const { count, error } = await client
+        .from(table)
+        .select("*", { count: "exact", head: true });
+      if (error || count == null) return false;
+      const local = await db.table(DEXIE_TABLE[table]).count();
+      return local < count;
+    } catch {
+      return false;
+    }
+  }
+
   async function pull(): Promise<PullResult> {
     const fetched: PullResult["fetched"] = {
       sets: 0,
@@ -542,8 +561,17 @@ export function createPull({ client, db, log }: PullDeps) {
       food_goals: 0,
     };
 
-    for (const table of SYNC_TABLES) {
-      const since = await readMark(table);
+    const marks = await Promise.all(SYNC_TABLES.map((t) => readMark(t)));
+    const missing = await Promise.all(
+      SYNC_TABLES.map((t, i) => (marks[i] ? hasMissingRows(t) : Promise.resolve(false))),
+    );
+
+    for (const [i, table] of SYNC_TABLES.entries()) {
+      let since = marks[i];
+      if (since && missing[i]) {
+        log?.(`pull: ${table} is missing rows locally, refetching in full`);
+        since = null;
+      }
       log?.(`pull: ${table} since=${since ?? "<full>"}`);
       try {
         if (table === "sets") {
