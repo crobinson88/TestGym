@@ -7,6 +7,9 @@
 //                              for the Food Diary's photo logging.
 //   kind:"food-text"        — the same estimate from a typed food description
 //                              (no image), for logging food by name.
+//   kind:"todo-photo"       — a photographed to-do list (handwritten page,
+//                              whiteboard, sticky notes) drafted into tasks for
+//                              the to-do list's one-at-a-time review.
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
@@ -14,8 +17,9 @@ import { z } from "zod";
 // in the fireflies module; reuse rather than duplicate the auth gate.
 import { authedUser, json, serviceClient } from "./_fireflies.js";
 
-// One vision call; receipts are small but give it room for long itemizations.
-export const maxDuration = 30;
+// One vision call. A long handwritten list read by Sonnet can run well past a
+// receipt, so give it the full minute.
+export const maxDuration = 60;
 
 const MEDIA_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 type MediaType = (typeof MEDIA_TYPES)[number];
@@ -47,6 +51,33 @@ const FoodEstimate = z.object({
   error: z.string().nullable(),
 });
 
+const QUADRANT_KEYS = ["do_first", "schedule", "delegate", "eliminate"] as const;
+
+const PhotoTasks = z.object({
+  tasks: z.array(
+    z.object({
+      // Exactly what is written on the page for this item, so the reviewer can
+      // check the reading against the drafted title.
+      source: z.string(),
+      // A clean, actionable task title drafted from the source.
+      title: z.string(),
+      // Sub-points, context or detail written under/next to the item.
+      notes: z.string().nullable(),
+      // Whole minutes, only when the page states or clearly implies a duration.
+      minutes: z.number().nullable(),
+      // YYYY-MM-DD, only when the page gives a date or weekday.
+      due_date: z.string().nullable(),
+      quadrant: z.enum(QUADRANT_KEYS).nullable(),
+      // One of the supplied category keys, or null when none fits.
+      category: z.string().nullable(),
+      // Ticked, struck through or otherwise marked done on the page.
+      crossed_out: z.boolean(),
+    }),
+  ),
+  // Non-empty only when the image holds no readable list.
+  error: z.string().nullable(),
+});
+
 type Body = {
   imageBase64?: string;
   mediaType?: string;
@@ -54,6 +85,10 @@ type Body = {
   note?: string;
   // Food description for the text-only estimate (kind:"food-text").
   text?: string;
+  // kind:"todo-photo": the to-do categories to sort into, and the day the
+  // tasks land on (resolves "Fri" / "tomorrow" on the page).
+  categories?: { key?: unknown; label?: unknown }[];
+  today?: string;
 };
 
 const RECEIPT_SYSTEM =
@@ -85,6 +120,28 @@ const FOOD_TEXT_SYSTEM =
   'the text does not describe a food, set error to a short message, name to "", ' +
   "and calories and protein to 0. Never refuse; give your best single estimate.";
 
+const TODO_PHOTO_SYSTEM =
+  "You read a photo of a to-do list — a handwritten notebook page, a whiteboard, " +
+  "sticky notes, a printed or on-screen list — and draft each item into a task. " +
+  "One entry per distinct item, in the order it appears. Put the exact wording " +
+  "from the page (best reading of the handwriting, abbreviations kept) in " +
+  "`source`, and a short, clear, actionable title in `title` — expand obvious " +
+  "abbreviations, start with a verb where natural, but do not invent detail. " +
+  "Indented sub-points belong in the parent's `notes`, not as separate tasks, " +
+  "unless they are clearly separate jobs. Set `minutes` only when a duration is " +
+  "written (\"30m\", \"1h\" → 60). Set `due_date` (YYYY-MM-DD) only when a date or " +
+  "weekday is written, resolving weekdays and words like \"tomorrow\" against the " +
+  "given today's date (a bare weekday means its next occurrence on or after " +
+  "today). Suggest an Eisenhower `quadrant` from urgency/importance cues on the " +
+  "page (stars, underlines, \"urgent\", \"!!\", deadlines → do_first; plain items " +
+  "→ schedule); null only when there is nothing to go on. Pick `category` from " +
+  "the given category keys when one clearly fits, else null. Set `crossed_out` " +
+  "when the item is ticked, struck through or marked done. Ignore headings, " +
+  "dates written as page titles, doodles and margin noise. If the image holds no " +
+  "readable list, return no tasks and set `error` to a short message.";
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 export async function POST(request: Request): Promise<Response> {
   try {
     const supabase = serviceClient();
@@ -103,6 +160,7 @@ export async function POST(request: Request): Promise<Response> {
   const { imageBase64, mediaType, kind } = body;
   const isFood = kind === "food";
   const isFoodText = kind === "food-text";
+  const isTodoPhoto = kind === "todo-photo";
 
   // The text-only food estimate takes a description instead of an image.
   const description =
@@ -141,6 +199,53 @@ export async function POST(request: Request): Promise<Response> {
         },
         200,
       );
+    }
+
+    if (isTodoPhoto) {
+      const categories = (Array.isArray(body.categories) ? body.categories : [])
+        .filter(
+          (c): c is { key: string; label: string } =>
+            typeof c?.key === "string" && typeof c?.label === "string",
+        )
+        .slice(0, 40)
+        .map((c) => ({ key: c.key.slice(0, 80), label: c.label.slice(0, 80) }));
+      const today =
+        typeof body.today === "string" && ISO_DATE.test(body.today)
+          ? body.today
+          : new Date().toISOString().slice(0, 10);
+      const hint =
+        typeof body.note === "string" && body.note.trim() ? body.note.trim().slice(0, 300) : null;
+      const context = [
+        `Today is ${today}.`,
+        categories.length
+          ? `Category keys (key: label): ${categories.map((c) => `${c.key}: ${c.label}`).join("; ")}.`
+          : "No categories — leave category null.",
+        hint ? `Context from the user: ${hint}` : null,
+        "Draft the tasks on this list.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const result = await anthropic.messages.parse({
+        model: "claude-sonnet-4-6",
+        max_tokens: 4000,
+        system: TODO_PHOTO_SYSTEM,
+        output_config: { format: zodOutputFormat(PhotoTasks) },
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "image",
+                source: { type: "base64", media_type: mediaType as MediaType, data: imageBase64 },
+              },
+              { type: "text", text: context },
+            ],
+          },
+        ],
+      });
+      const parsed = result.parsed_output;
+      if (!parsed) return json({ error: "could not read the list" }, 422);
+      return json(parsed, 200);
     }
 
     if (isFood) {
