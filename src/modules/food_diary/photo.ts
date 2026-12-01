@@ -1,6 +1,8 @@
 // Client side of AI food estimation: downscale the photo, POST it to the
 // vision endpoint, and hand back the estimated macros to prefill an entry.
 
+import { downscaleImage } from "@/lib/image";
+
 export interface FoodEstimate {
   name: string;
   calories: number;
@@ -9,30 +11,8 @@ export interface FoodEstimate {
   error: string | null;
 }
 
-// Phone cameras shoot multi-megapixel images; food stays recognisable well
-// below that. Cap the long edge and re-encode as JPEG to keep the upload small
-// and the vision call fast.
+// Long edge for the upload; see downscaleImage.
 const MAX_EDGE = 1280;
-const JPEG_QUALITY = 0.85;
-
-async function downscale(file: File): Promise<{ data: string; mediaType: "image/jpeg" }> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
-  const w = Math.max(1, Math.round(bitmap.width * scale));
-  const h = Math.max(1, Math.round(bitmap.height * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas not supported");
-  ctx.drawImage(bitmap, 0, 0, w, h);
-  bitmap.close();
-
-  const dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
-  const data = dataUrl.slice(dataUrl.indexOf(",") + 1);
-  return { data, mediaType: "image/jpeg" };
-}
 
 // Parse a receipt-scan food response into a FoodEstimate, or throw with detail.
 function parseEstimate(res: Response, text: string): FoodEstimate {
@@ -75,7 +55,7 @@ export async function estimateFoodPhoto(
   token: string,
   note?: string,
 ): Promise<FoodEstimate> {
-  const { data, mediaType } = await downscale(file);
+  const { data, mediaType } = await downscaleImage(file, MAX_EDGE);
 
   // Shares the receipt-scan function (kind:"food") to stay within Vercel's
   // Serverless-Function budget — see api/receipt-scan.ts.
