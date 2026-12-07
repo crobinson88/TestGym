@@ -238,3 +238,83 @@ export function csvFilename(tag: string | null, today: string): string {
   const slug = tag ? tagKey(tag).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") : "";
   return `expenses${slug ? `-${slug}` : ""}-${today}.csv`;
 }
+
+export interface MonthSpend {
+  month: string; // YYYY-MM
+  label: string; // "Dec", or "Dec 25" when it is not the end month's year
+  total: number;
+  count: number;
+}
+
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function shiftMonth(month: string, by: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const idx = y * 12 + (m - 1) + by;
+  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
+}
+
+export function monthLabel(month: string, endMonth: string): string {
+  const [y, m] = month.split("-");
+  const name = MONTH_SHORT[Number(m) - 1];
+  return y === endMonth.slice(0, 4) ? name : `${name} ${y.slice(2)}`;
+}
+
+// Spend per calendar month (by `spent_on`) in one currency, every status
+// counted, ending at `endMonth` and zero-filled so a quiet month still shows.
+export function monthlySpend(
+  expenses: readonly Pick<Expense, "spent_on" | "amount" | "currency" | "deleted_at">[],
+  currency: TradeCurrency,
+  endMonth: string,
+  months = 12,
+): MonthSpend[] {
+  const start = shiftMonth(endMonth, -(months - 1));
+  const buckets = new Map<string, { total: number; count: number }>();
+  for (const e of expenses) {
+    if (e.deleted_at || e.currency !== currency) continue;
+    const m = e.spent_on.slice(0, 7);
+    if (m < start || m > endMonth) continue;
+    const b = buckets.get(m) ?? { total: 0, count: 0 };
+    b.total += Number(e.amount);
+    b.count += 1;
+    buckets.set(m, b);
+  }
+  return Array.from({ length: months }, (_, i) => {
+    const month = shiftMonth(start, i);
+    const b = buckets.get(month);
+    return {
+      month,
+      label: monthLabel(month, endMonth),
+      total: Math.round((b?.total ?? 0) * 100) / 100,
+      count: b?.count ?? 0,
+    };
+  });
+}
+
+// The currency to chart by default: the one with the most expenses (ties go to
+// the fixed CURRENCIES order), USD when there are none.
+export function primaryCurrency(
+  expenses: readonly Pick<Expense, "currency" | "deleted_at">[],
+): TradeCurrency {
+  const counts = new Map<TradeCurrency, number>();
+  for (const e of expenses) {
+    if (!e.deleted_at) counts.set(e.currency, (counts.get(e.currency) ?? 0) + 1);
+  }
+  let best: TradeCurrency = "USD";
+  let bestCount = 0;
+  for (const c of CURRENCIES) {
+    const n = counts.get(c) ?? 0;
+    if (n > bestCount) {
+      best = c;
+      bestCount = n;
+    }
+  }
+  return best;
+}
+
+export function usedCurrencies(
+  expenses: readonly Pick<Expense, "currency" | "deleted_at">[],
+): TradeCurrency[] {
+  const used = new Set(expenses.filter((e) => !e.deleted_at).map((e) => e.currency));
+  return CURRENCIES.filter((c) => used.has(c));
+}
