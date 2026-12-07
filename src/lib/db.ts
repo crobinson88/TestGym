@@ -18,6 +18,7 @@ import type {
   ShareTradeRow,
   SmokingLogRow,
   PLogRow,
+  ExpenseRow,
   StockRow,
   TipRow,
   TdlCategoryRow,
@@ -165,6 +166,10 @@ export interface LocalPLog extends PLogRow {
   sync_status: SyncStatus;
 }
 
+export interface LocalExpense extends ExpenseRow {
+  sync_status: SyncStatus;
+}
+
 export interface LocalDailyHabit extends DailyHabitRow {
   sync_status: SyncStatus;
 }
@@ -205,6 +210,7 @@ export class GymDB extends Dexie {
   market_notes!: Table<LocalMarketNote, string>;
   smoking_logs!: Table<LocalSmokingLog, string>;
   p_logs!: Table<LocalPLog, string>;
+  expenses!: Table<LocalExpense, string>;
   daily_habits!: Table<LocalDailyHabit, string>;
   food_entries!: Table<LocalFoodEntry, string>;
   food_goals!: Table<LocalFoodGoal, string>;
@@ -467,6 +473,9 @@ export class GymDB extends Dexie {
     });
     this.version(35).stores({
       p_logs: "id, log_date, updated_at, sync_status, deleted_at",
+    });
+    this.version(36).stores({
+      expenses: "id, spent_on, status, updated_at, sync_status, deleted_at",
     });
   }
 }

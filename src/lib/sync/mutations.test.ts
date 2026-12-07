@@ -379,3 +379,47 @@ describe("mutations.addPLog / updatePLog / deletePLog", () => {
     expect(await m.updatePLog(row.id, 30)).toBeNull();
   });
 });
+
+describe("mutations expenses", () => {
+  it("adds a pending expense with trimmed text and cent-rounded amount", async () => {
+    db = await newTestDb();
+    const m = createMutations({ db });
+    const e = await m.addExpense({
+      spent_on: "2026-12-07",
+      merchant: "  Delta ",
+      amount: 412.345,
+      reimburse_via: " TGM ",
+      notes: "  ",
+    });
+    expect(e.status).toBe("pending");
+    expect(e.sync_status).toBe("pending");
+    expect(e.client_id).toBe(e.id);
+    expect(e.merchant).toBe("Delta");
+    expect(e.amount).toBe(412.35);
+    expect(e.currency).toBe("USD");
+    expect(e.reimburse_via).toBe("TGM");
+    expect(e.notes).toBeNull();
+    expect(e.receipts).toEqual([]);
+  });
+
+  it("stamps status dates forward and clears them stepping back", async () => {
+    db = await newTestDb();
+    const m = createMutations({ db });
+    const a = await m.addExpense({ spent_on: "2026-12-01", merchant: "A", amount: 5, reimburse_via: "X" });
+    const b = await m.addExpense({ spent_on: "2026-12-01", merchant: "B", amount: 5, reimburse_via: "X" });
+
+    await m.setExpenseStatus([a.id, b.id], "submitted", "2026-12-02");
+    await m.setExpenseStatus([a.id], "reimbursed", "2026-12-09");
+    let rowA = await db.expenses.get(a.id);
+    expect(rowA).toMatchObject({ status: "reimbursed", submitted_on: "2026-12-02", reimbursed_on: "2026-12-09" });
+    expect((await db.expenses.get(b.id))?.reimbursed_on).toBeNull();
+
+    await m.setExpenseStatus([a.id], "pending");
+    rowA = await db.expenses.get(a.id);
+    expect(rowA).toMatchObject({ status: "pending", submitted_on: null, reimbursed_on: null });
+
+    await m.deleteExpense(a.id);
+    expect((await db.expenses.get(a.id))?.deleted_at).not.toBeNull();
+    expect(await m.updateExpense(a.id, { merchant: "Z" })).toBeNull();
+  });
+});

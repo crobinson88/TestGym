@@ -17,6 +17,7 @@ import type {
   ShareTradeRow,
   SmokingLogRow,
   PLogRow,
+  ExpenseRow,
   StockRow,
   TipRow,
   TdlCategoryRow,
@@ -49,6 +50,7 @@ type AnyRow =
   | MarketNoteRow
   | SmokingLogRow
   | PLogRow
+  | ExpenseRow
   | DailyHabitRow
   | FoodEntryRow
   | FoodGoalRow;

@@ -18,6 +18,7 @@ import { drivingRoutes } from "@/modules/driving/routes";
 import { readingRoutes } from "@/modules/reading_list/routes";
 import { foodRoutes } from "@/modules/food_diary/routes";
 import { hicRoutes } from "@/modules/hic/routes";
+import { expenseRoutes } from "@/modules/expenses/routes";
 import { workstreamRoutes } from "@/modules/workstreams/routes";
 
 const ExerciseDetail = lazy(() => import("@/routes/ExerciseDetail"));
@@ -81,6 +82,7 @@ export function App() {
               {readingRoutes()}
               {foodRoutes()}
               {hicRoutes()}
+              {expenseRoutes()}
               {workstreamRoutes()}
             </Route>
           </Route>

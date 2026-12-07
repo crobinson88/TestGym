@@ -19,6 +19,7 @@ import {
   Receipt,
   TrendingUp,
   UtensilsCrossed,
+  Wallet,
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ const tabs: readonly Tab[] = [
   { to: "/dashboard", label: "Stats", icon: BarChart3 },
   { to: "/time", label: "Time", icon: Clock },
   { to: "/venmo", label: "Split", icon: Receipt },
+  { to: "/expenses", label: "Expenses", icon: Wallet },
   { to: "/shares", label: "Shares", icon: TrendingUp },
   { to: "/french", label: "French", icon: Languages },
   { to: "/driving", label: "Permit", icon: Car },
@@ -138,6 +140,13 @@ export function AppLayout() {
             >
               <ListTodo className="h-5 w-5 text-accent" />
               Task
+            </button>
+            <button
+              onClick={() => go("/expenses/add")}
+              className="flex h-14 items-center gap-3 rounded-full bg-surface px-5 text-base font-medium text-text shadow-lg ring-1 ring-line transition active:scale-[0.98]"
+            >
+              <Wallet className="h-5 w-5 text-accent" />
+              Expense
             </button>
             <button
               onClick={() => go("/food/add")}

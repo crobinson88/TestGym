@@ -39,6 +39,7 @@ export type SyncTable =
   | "market_notes"
   | "smoking_logs"
   | "p_logs"
+  | "expenses"
   | "daily_habits"
   | "food_entries"
   | "food_goals";
@@ -69,6 +70,7 @@ export const SYNC_TABLES: readonly SyncTable[] = [
   "market_notes",
   "smoking_logs",
   "p_logs",
+  "expenses",
   "daily_habits",
   "food_entries",
   "food_goals",
@@ -102,6 +104,7 @@ export const DEXIE_TABLE: Record<SyncTable, string> = {
   market_notes: "market_notes",
   smoking_logs: "smoking_logs",
   p_logs: "p_logs",
+  expenses: "expenses",
   daily_habits: "daily_habits",
   food_entries: "food_entries",
   food_goals: "food_goals",
