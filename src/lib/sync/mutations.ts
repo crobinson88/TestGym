@@ -17,6 +17,7 @@ import type {
   LocalShareTrade,
   LocalSmokingLog,
   LocalPLog,
+  LocalExpense,
   LocalStock,
   LocalTip,
 } from "../db";
@@ -46,6 +47,8 @@ import type {
   ShareTradeRow,
   SmokingLogRow,
   PLogRow,
+  ExpenseRow,
+  ExpenseStatus,
   StockRow,
   TipRow,
   TipStatus,
@@ -150,6 +153,23 @@ export interface AddReadingItemInput {
 
 export type UpdateReadingItemInput = Partial<AddReadingItemInput> & {
   is_read?: boolean;
+};
+
+export interface AddExpenseInput {
+  spent_on: string;
+  merchant: string;
+  amount: number;
+  currency?: TradeCurrency;
+  category?: string | null;
+  reimburse_via: string;
+  receipts?: string[];
+  notes?: string | null;
+}
+
+export type UpdateExpenseInput = Partial<AddExpenseInput> & {
+  status?: ExpenseStatus;
+  submitted_on?: string | null;
+  reimbursed_on?: string | null;
 };
 
 export interface AddTipInput {
@@ -262,6 +282,10 @@ function pendingSmokingLog(row: SmokingLogRow): LocalSmokingLog {
 }
 
 function pendingPLog(row: PLogRow): LocalPLog {
+  return { ...row, sync_status: "pending" };
+}
+
+function pendingExpense(row: ExpenseRow): LocalExpense {
   return { ...row, sync_status: "pending" };
 }
 
@@ -999,6 +1023,95 @@ export function createMutations({ db, now = nowIso, onChange }: MutationDeps) {
     notify();
   }
 
+  // Expense reimbursements. Amounts are rounded to cents; text is trimmed with
+  // blanks stored as null, except the two required fields.
+  function cleanAmount(n: number): number {
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
+  }
+
+  async function addExpense(input: AddExpenseInput): Promise<LocalExpense> {
+    const id = uuid();
+    const ts = now();
+    const row: ExpenseRow = {
+      id,
+      spent_on: input.spent_on,
+      merchant: input.merchant.trim(),
+      amount: cleanAmount(input.amount),
+      currency: input.currency ?? "USD",
+      category: input.category?.trim() || null,
+      reimburse_via: input.reimburse_via.trim(),
+      status: "pending",
+      submitted_on: null,
+      reimbursed_on: null,
+      receipts: input.receipts ?? [],
+      notes: input.notes?.trim() || null,
+      client_id: id,
+      user_id: null,
+      ...baseRowDefaults(ts),
+    };
+    const local = pendingExpense(row);
+    await db.expenses.put(local);
+    notify();
+    return local;
+  }
+
+  async function updateExpense(
+    id: string,
+    patch: UpdateExpenseInput,
+  ): Promise<LocalExpense | null> {
+    const existing = await db.expenses.get(id);
+    if (!existing || existing.deleted_at) return null;
+    const updated: LocalExpense = {
+      ...existing,
+      ...patch,
+      merchant: patch.merchant !== undefined ? patch.merchant.trim() : existing.merchant,
+      amount: patch.amount !== undefined ? cleanAmount(patch.amount) : existing.amount,
+      category:
+        patch.category !== undefined ? patch.category?.trim() || null : existing.category,
+      reimburse_via:
+        patch.reimburse_via !== undefined ? patch.reimburse_via.trim() : existing.reimburse_via,
+      notes: patch.notes !== undefined ? patch.notes?.trim() || null : existing.notes,
+      updated_at: now(),
+      sync_status: "pending",
+    };
+    await db.expenses.put(updated);
+    notify();
+    return updated;
+  }
+
+  // Moves expenses to a status, stamping the date it happened. Stepping back
+  // clears the later stamps so a row never claims to be reimbursed while pending.
+  async function setExpenseStatus(
+    ids: string[],
+    status: ExpenseStatus,
+    on: string = todayIsoDate(),
+  ): Promise<void> {
+    const ts = now();
+    const rows = (await db.expenses.bulkGet(ids)).filter(
+      (r): r is LocalExpense => !!r && !r.deleted_at && r.status !== status,
+    );
+    if (rows.length === 0) return;
+    await db.expenses.bulkPut(
+      rows.map((r) => ({
+        ...r,
+        status,
+        submitted_on: status === "pending" ? null : (r.submitted_on ?? on),
+        reimbursed_on: status === "reimbursed" ? (r.reimbursed_on ?? on) : null,
+        updated_at: ts,
+        sync_status: "pending" as const,
+      })),
+    );
+    notify();
+  }
+
+  async function deleteExpense(id: string): Promise<void> {
+    const existing = await db.expenses.get(id);
+    if (!existing || existing.deleted_at) return;
+    const ts = now();
+    await db.expenses.put({ ...existing, deleted_at: ts, updated_at: ts, sync_status: "pending" });
+    notify();
+  }
+
   async function liveHabitRows(date: string): Promise<LocalDailyHabit[]> {
     const all = await db.daily_habits.toArray();
     return all
@@ -1292,6 +1405,10 @@ export function createMutations({ db, now = nowIso, onChange }: MutationDeps) {
     addPLog,
     updatePLog,
     deletePLog,
+    addExpense,
+    updateExpense,
+    setExpenseStatus,
+    deleteExpense,
     setDailyHabit,
     setDayOff,
     addFoodEntry,

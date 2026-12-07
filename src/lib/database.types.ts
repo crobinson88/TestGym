@@ -607,6 +607,33 @@ export interface PLogRow {
   deleted_at: string | null;
 }
 
+export type ExpenseStatus = "pending" | "submitted" | "reimbursed";
+
+// One out-of-pocket expense waiting to be paid back. `reimburse_via` is a
+// free-text tag for who/how it is reimbursed (a company, a client, Venmo…);
+// `status` runs pending → submitted → reimbursed, stamping `submitted_on` /
+// `reimbursed_on`. `receipts` are object paths in the private `share-images`
+// bucket (expenses/ prefix). Same sync / RLS / soft-delete rules as `sets`.
+export interface ExpenseRow {
+  id: string;
+  spent_on: string;
+  merchant: string;
+  amount: number;
+  currency: TradeCurrency;
+  category: string | null;
+  reimburse_via: string;
+  status: ExpenseStatus;
+  submitted_on: string | null;
+  reimbursed_on: string | null;
+  receipts: string[];
+  notes: string | null;
+  client_id: string | null;
+  user_id: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+}
+
 // One food logged on a given day: its name plus the calories and grams of
 // protein it contributed. Same sync / RLS / soft-delete rules as `sets`.
 // One day's hand-marked habits, behind the Stats page's daily-habit grid. Only
@@ -914,6 +941,14 @@ export type Database = {
           user_id?: string | null;
         };
         Update: Partial<PLogRow>;
+      };
+      expenses: {
+        Row: ExpenseRow;
+        Insert: Omit<ExpenseRow, "created_at" | "user_id"> & {
+          created_at?: string;
+          user_id?: string | null;
+        };
+        Update: Partial<ExpenseRow>;
       };
       daily_habits: {
         Row: DailyHabitRow;

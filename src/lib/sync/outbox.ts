@@ -17,6 +17,7 @@ import type {
   LocalShareTrade,
   LocalSmokingLog,
   LocalPLog,
+  LocalExpense,
   LocalStock,
   LocalTdlCategory,
   LocalTdlBoardList,
@@ -58,6 +59,7 @@ type PendingRow =
   | LocalMarketNote
   | LocalSmokingLog
   | LocalPLog
+  | LocalExpense
   | LocalDailyHabit
   | LocalFoodEntry
   | LocalFoodGoal;
@@ -108,6 +110,7 @@ const PK_BY_TABLE: Record<SyncTable, string> = {
   market_notes: "id",
   smoking_logs: "id",
   p_logs: "id",
+  expenses: "id",
   daily_habits: "id",
   food_entries: "id",
   food_goals: "id",
@@ -201,6 +204,9 @@ async function loadPending(db: GymDB, table: SyncTable, limit: number): Promise<
   }
   if (table === "p_logs") {
     return db.p_logs.where("sync_status").equals("pending").limit(limit).toArray();
+  }
+  if (table === "expenses") {
+    return db.expenses.where("sync_status").equals("pending").limit(limit).toArray();
   }
   if (table === "daily_habits") {
     return db.daily_habits.where("sync_status").equals("pending").limit(limit).toArray();
