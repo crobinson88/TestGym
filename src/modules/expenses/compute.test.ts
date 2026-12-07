@@ -6,6 +6,9 @@ import {
   filterExpenses,
   formatMoney,
   formatTotals,
+  monthlySpend,
+  primaryCurrency,
+  usedCurrencies,
   nextExpenseStatus,
   parseAmount,
   reimburseTags,
@@ -165,5 +168,46 @@ describe("expensesCsv", () => {
   it("names the file after the tag", () => {
     expect(csvFilename("Client X / NY", "2026-12-07")).toBe("expenses-client-x-ny-2026-12-07.csv");
     expect(csvFilename(null, "2026-12-07")).toBe("expenses-2026-12-07.csv");
+  });
+});
+
+describe("monthlySpend", () => {
+  const rows = [
+    exp({ spent_on: "2026-12-03", amount: 10 }),
+    exp({ spent_on: "2026-12-20", amount: 5.5, status: "reimbursed" }),
+    exp({ spent_on: "2026-10-01", amount: 7 }),
+    exp({ spent_on: "2026-01-15", amount: 100 }),
+    exp({ spent_on: "2025-12-31", amount: 999 }),
+    exp({ spent_on: "2026-12-04", amount: 50, currency: "GBP" }),
+    exp({ spent_on: "2026-12-05", amount: 20, deleted_at: "x" }),
+  ];
+
+  it("buckets one currency by month, zero-filled, all statuses counted", () => {
+    const m = monthlySpend(rows, "USD", "2026-12", 12);
+    expect(m).toHaveLength(12);
+    expect(m[0]).toMatchObject({ month: "2026-01", label: "Jan", total: 100, count: 1 });
+    expect(m[9]).toMatchObject({ month: "2026-10", total: 7 });
+    expect(m[10]).toMatchObject({ month: "2026-11", total: 0, count: 0 });
+    expect(m[11]).toMatchObject({ month: "2026-12", label: "Dec", total: 15.5, count: 2 });
+  });
+
+  it("labels months from an earlier year with the year and crosses year ends", () => {
+    const m = monthlySpend(rows, "USD", "2026-02", 3);
+    expect(m.map((x) => x.month)).toEqual(["2025-12", "2026-01", "2026-02"]);
+    expect(m[0]).toMatchObject({ label: "Dec 25", total: 999 });
+  });
+
+  it("keeps currencies apart", () => {
+    expect(monthlySpend(rows, "GBP", "2026-12", 1)[0].total).toBe(50);
+  });
+});
+
+describe("primaryCurrency / usedCurrencies", () => {
+  it("picks the most-used currency, USD when empty", () => {
+    expect(primaryCurrency([])).toBe("USD");
+    expect(
+      primaryCurrency([exp({ currency: "GBP" }), exp({ currency: "GBP" }), exp({ currency: "USD" })]),
+    ).toBe("GBP");
+    expect(usedCurrencies([exp({ currency: "EUR" }), exp({ currency: "USD" })])).toEqual(["USD", "EUR"]);
   });
 });

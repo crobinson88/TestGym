@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Suspense, lazy, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Download, Paperclip, Plus, Search, Undo2, Wallet } from "lucide-react";
 import { cn, relativeDay, todayIsoDate } from "@/lib/utils";
@@ -22,6 +22,9 @@ import {
   type StatusFilter,
 } from "../compute";
 
+// recharts is heavy; the list shouldn't wait on it.
+const MonthlySpendChart = lazy(() => import("../MonthlySpendChart"));
+
 type Snapshot = Pick<LocalExpense, "id" | "status" | "submitted_on" | "reimbursed_on">;
 
 function parseStatus(v: string | null): StatusFilter {
@@ -38,6 +41,10 @@ export default function ExpensesHome() {
   const [undo, setUndo] = useState<{ label: string; rows: Snapshot[] } | null>(null);
 
   const summaries = useMemo(() => summariseByTag(expenses ?? []), [expenses]);
+  const tagged = useMemo(
+    () => filterExpenses(expenses ?? [], { tag, status: "all" }),
+    [expenses, tag],
+  );
   const visible = useMemo(
     () => filterExpenses(expenses ?? [], { tag, status, query }),
     [expenses, tag, status, query],
@@ -148,6 +155,10 @@ export default function ExpensesHome() {
               </div>
             </div>
           </section>
+
+          <Suspense fallback={<div className="h-[290px] rounded-2xl border border-line bg-surface" />}>
+            <MonthlySpendChart expenses={tagged} tag={tag} />
+          </Suspense>
 
           <section>
             <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">Reimburse via</h2>
