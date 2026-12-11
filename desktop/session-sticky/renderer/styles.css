@@ -72,8 +72,9 @@ input {
   -webkit-app-region: no-drag;
 }
 
+/* Only as wide as its text, so the rest of the bar stays a grab area. */
 .summary {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -110,6 +111,21 @@ input {
 .pip.needs {
   background: rgb(var(--c-warn));
   box-shadow: 0 0 0 3px rgb(var(--c-warn) / 0.25);
+}
+
+.grip {
+  flex: none;
+  width: 14px;
+  color: rgb(var(--c-muted));
+  font-size: 14px;
+  line-height: 1;
+  text-align: center;
+  opacity: 0.6;
+}
+
+.spacer {
+  flex: 1;
+  align-self: stretch;
 }
 
 .actions {
@@ -338,6 +354,13 @@ body.collapsed #refresh {
   padding: 24px 12px;
   color: rgb(var(--c-muted));
   text-align: center;
+}
+
+/* The footer and the empty state are grab areas too: the list itself can't be,
+   since a drag region swallows clicks and scrolling. */
+.foot,
+.empty {
+  -webkit-app-region: drag;
 }
 
 .foot {
