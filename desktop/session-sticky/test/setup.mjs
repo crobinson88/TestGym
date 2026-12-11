@@ -11,7 +11,7 @@ import { hookCommand, installHook, mergeHooks, HOOK_EVENTS } from "../hook/insta
 const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const { upsertEnv, readVar, tokenHash, newToken, cloudSetupText } = require("../scripts/setup.js");
-const { currentCloudScript, OUT } = require("../scripts/cloud-script.js");
+const { currentCloudScript, checkLimits, OUT, MAX_LINES, MAX_LINE_BYTES } = require("../scripts/cloud-script.js");
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sticky-setup-"));
 
@@ -73,9 +73,18 @@ test("tokens are long enough for the database gate and hash to its format", () =
   assert.equal(tokenHash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
 });
 
-test("cloud setup text carries the hash, token, host and script", () => {
+test("cloud setup text carries the hash, network-secret details and script", () => {
   const txt = cloudSetupText({ token: "TOK", hash: "HASH", script: "#!/bin/bash\necho hi\n" });
-  for (const s of ["HASH", "WORKSTREAM_TOKEN=TOK", "rgslyxzeyjiypzilpxpf.supabase.co", "echo hi"]) assert.ok(txt.includes(s), s);
+  for (const s of ["HASH", "Value:  TOK", "X-Workstream-Token", "rgslyxzeyjiypzilpxpf.supabase.co", "echo hi"]) assert.ok(txt.includes(s), s);
+});
+
+test("cloud setup script fits the environment limits and holds no token", () => {
+  const script = fs.readFileSync(OUT, "utf8");
+  const { lines } = checkLimits(script);
+  assert.ok(lines <= MAX_LINES);
+  for (const line of script.split("\n")) assert.ok(Buffer.byteLength(line) <= MAX_LINE_BYTES, line.slice(0, 40));
+  assert.doesNotMatch(script, /WORKSTREAM_TOKEN=(?!.*VIA_PROXY)/);
+  assert.match(script, /exit 0\n$/);
 });
 
 test("committed cloud/setup-script.sh matches the hook source (run npm run cloud-script)", () => {
@@ -95,4 +104,20 @@ test("the cloud setup script installs a working hook into a fresh HOME", () => {
   // Running it again (a re-provisioned container) changes nothing.
   execFileSync("bash", [path.join(ROOT, "cloud", "setup-script.sh")], { env: { PATH: process.env.PATH, HOME: home }, stdio: "pipe" });
   assert.equal(JSON.parse(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8")).hooks.Stop.length, 1);
+  // The proxy flag is written once, and no token is.
+  const env = fs.readFileSync(path.join(home, ".claude", "workstream.env"), "utf8");
+  assert.equal(env.match(/WORKSTREAM_TOKEN_VIA_PROXY=1/g).length, 1);
+  assert.doesNotMatch(env, /^WORKSTREAM_TOKEN=/m);
+});
+
+test("the cloud setup script never fails, even with no node or a read-only HOME", () => {
+  const home = tmp();
+  fs.chmodSync(home, 0o500);
+  const r = execFileSync("bash", ["-c", `bash "${path.join(ROOT, "cloud", "setup-script.sh")}"; echo "exit=$?"`], {
+    env: { PATH: "/usr/bin:/bin", HOME: path.join(home, "nope") },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  fs.chmodSync(home, 0o700);
+  assert.match(r, /exit=0/);
 });

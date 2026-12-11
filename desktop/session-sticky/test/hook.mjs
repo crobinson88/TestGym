@@ -61,6 +61,21 @@ test("buildRequest prefers the token, falls back to the service key, else nothin
   assert.equal(buildRequest({ url: "https://x", anonKey: "a", token: "", serviceKey: "" }, report), null);
 });
 
+test("proxy mode sends p_token null so the injected header carries the token", () => {
+  const report = { p_type: "code_cli", p_source_id: "s" };
+  const cfg = resolveConfig({}, { WORKSTREAM_TOKEN_VIA_PROXY: "1" });
+  assert.equal(cfg.tokenViaProxy, true);
+  const r = buildRequest(cfg, report);
+  assert.equal(r.url, `${DEFAULT_SUPABASE_URL}/rest/v1/rpc/workstream_report`);
+  assert.equal(r.body.p_token, null);
+  assert.ok("p_token" in r.body);
+  assert.equal(r.headers.apikey, DEFAULT_ANON_KEY);
+  assert.equal(r.headers["X-Workstream-Token"], undefined);
+  // A local token still wins over the proxy flag.
+  assert.equal(buildRequest({ ...cfg, token: "tok" }, report).body.p_token, "tok");
+  assert.equal(resolveConfig({}, { WORKSTREAM_TOKEN_VIA_PROXY: "0" }).tokenViaProxy, false);
+});
+
 function runHook(stdin, env) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [HOOK], { env: { PATH: process.env.PATH, ...env }, stdio: ["pipe", "pipe", "pipe"] });

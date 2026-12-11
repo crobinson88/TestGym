@@ -133,15 +133,15 @@ It:
 
 Then:
 1. **Switch the token on.** Send Claude the hash printed at the end. It's safe to share. Claude adds it to `workstream_tokens`; until then the footer says the token isn't switched on.
-2. **Cloud sessions.** In the cloud environment's settings (environment menu in a session's title bar → Edit), follow STEP 2 of that file:
-   - add `WORKSTREAM_TOKEN` as an environment variable
-   - allow `rgslyxzeyjiypzilpxpf.supabase.co` under Network access
-   - paste the setup script (`cloud/setup-script.sh`) into Setup script
+2. **Cloud sessions.** In the cloud environment, which Claude can do for you, with an approval prompt for each step:
+   - **Network secret:** host `rgslyxzeyjiypzilpxpf.supabase.co`, header `X-Workstream-Token`, no prefix, value = your token. This also allows the host.
+   - **Setup script:** `cloud/setup-script.sh`, 47 lines. It installs the hook and writes `WORKSTREAM_TOKEN_VIA_PROXY=1`, so the hook sends `p_token: null` and the database reads the token from the header the proxy injects.
+   - Never put the token in an environment variable or the setup script: both are stored in plain text.
 3. **Restart the note** so it picks up the token: tray menu → Quit, then open Session Sticky.
 
 The hook is plain Node, with no bash, `jq` or `curl`, so it runs on Windows too. It never blocks or fails a Claude turn: 4 s timeout, errors swallowed, always exits 0.
 
-After changing `hook/`, run `npm run cloud-script` to regenerate `cloud/setup-script.sh`. A test fails if the two drift apart.
+After changing `hook/`, run `npm run cloud-script` to regenerate `cloud/setup-script.sh`. The hook and installer ship gzip + base64 so the script fits cloud environments' 100-line × 200-byte limit. Tests fail if the script drifts from `hook/`, breaks the limit, or contains a token.
 
 ## Overrides (optional env vars)
 
@@ -149,6 +149,7 @@ After changing `hook/`, run `npm run cloud-script` to regenerate `cloud/setup-sc
 | --- | --- |
 | `WORKSTREAM_ENV_FILE` | `~/.claude/workstream.env` |
 | `WORKSTREAM_TOKEN` | read from the env file |
+| `WORKSTREAM_TOKEN_VIA_PROXY` | `1` in cloud sessions: the token comes from the `X-Workstream-Token` network secret |
 | `SUPABASE_ANON_KEY` | the project's publishable anon key |
 | `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` | read from the env file |
 | `CLAUDE_PROJECTS_DIR` | `~/.claude/projects` |

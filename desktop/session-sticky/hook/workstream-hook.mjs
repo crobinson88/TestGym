@@ -9,8 +9,12 @@
 // Auth, first match wins:
 //   WORKSTREAM_TOKEN          → rpc/workstream_report with the public anon key.
 //                               The token can only touch `workstreams`.
+//   WORKSTREAM_TOKEN_VIA_PROXY=1 → the same call with p_token null: a Claude Code
+//                               cloud environment's network secret injects the
+//                               token as the X-Workstream-Token header, so it
+//                               never sits in a variable or the setup script.
 //   SUPABASE_SERVICE_ROLE_KEY → rpc/workstream_upsert (the original Mac setup).
-// Read from the environment first (cloud sessions), then ~/.claude/workstream.env.
+// Read from the environment first, then ~/.claude/workstream.env.
 //
 // Never fails a turn: every error is swallowed and the exit code is always 0.
 
@@ -48,6 +52,7 @@ export function resolveConfig(env, fileVars = {}) {
     url: (pick("SUPABASE_URL") || DEFAULT_SUPABASE_URL).replace(/\/+$/, ""),
     anonKey: pick("SUPABASE_ANON_KEY") || DEFAULT_ANON_KEY,
     token: pick("WORKSTREAM_TOKEN"),
+    tokenViaProxy: pick("WORKSTREAM_TOKEN_VIA_PROXY") === "1",
     serviceKey: pick("SUPABASE_SERVICE_ROLE_KEY"),
   };
 }
@@ -100,10 +105,13 @@ function isJwt(key) {
 // Token beats service key: it's the narrower credential, so a machine that has
 // both never uses more access than it needs.
 export function buildRequest(cfg, report) {
-  if (cfg.token) {
+  if (cfg.token || cfg.tokenViaProxy) {
     const headers = { apikey: cfg.anonKey, "Content-Type": "application/json" };
     if (isJwt(cfg.anonKey)) headers.Authorization = `Bearer ${cfg.anonKey}`;
-    return { url: `${cfg.url}/rest/v1/rpc/workstream_report`, headers, body: { p_token: cfg.token, ...report } };
+    // p_token has no default in the RPC, so proxy mode sends an explicit null
+    // and the database reads the injected header instead.
+    const body = { p_token: cfg.token || null, ...report };
+    return { url: `${cfg.url}/rest/v1/rpc/workstream_report`, headers, body };
   }
   if (cfg.serviceKey) {
     return {
