@@ -15,6 +15,10 @@
 // Generated from hook/ so the two can't drift (test/setup.mjs checks it).
 //
 //   npm run cloud-script
+//   node scripts/cloud-script.js --only-email-sha256 <hex> --out <file>
+//     → the variant for a SHARED (organization) environment: it also writes
+//       WORKSTREAM_ONLY_EMAIL_SHA256 so only the owner's sessions report. Not
+//       committed: the hash identifies a person.
 
 const fs = require("node:fs");
 const path = require("node:path");
@@ -35,7 +39,11 @@ function packed(name, src) {
   return lines;
 }
 
-function buildCloudScript(hookSrc, installSrc) {
+function buildCloudScript(hookSrc, installSrc, { onlyEmailSha256 } = {}) {
+  if (onlyEmailSha256 && !/^[0-9a-f]{64}$/.test(onlyEmailSha256)) throw new Error("--only-email-sha256 must be 64 hex chars");
+  const ownerLine = onlyEmailSha256
+    ? [`grep -qs '^WORKSTREAM_ONLY_EMAIL_SHA256=' "$f" || echo 'WORKSTREAM_ONLY_EMAIL_SHA256=${onlyEmailSha256}' >> "$f" || true`]
+    : [];
   return [
     "#!/bin/bash",
     "# Session Sticky: report this environment's Claude Code sessions to the desktop note.",
@@ -50,6 +58,7 @@ function buildCloudScript(hookSrc, installSrc) {
     'printf %s "$I" | base64 -d | gunzip > "$d/workstream-install-hook.mjs" || true',
     'f="$d/workstream.env"',
     "grep -qs '^WORKSTREAM_TOKEN_VIA_PROXY=1' \"$f\" || echo 'WORKSTREAM_TOKEN_VIA_PROXY=1' >> \"$f\" || true",
+    ...ownerLine,
     'node "$d/workstream-install-hook.mjs" "$d/workstream-hook.mjs" --env-proxy || true',
     "exit 0",
     "",
@@ -63,9 +72,9 @@ function readSources() {
   };
 }
 
-function currentCloudScript() {
+function currentCloudScript(opts) {
   const { hookSrc, installSrc } = readSources();
-  return buildCloudScript(hookSrc, installSrc);
+  return buildCloudScript(hookSrc, installSrc, opts);
 }
 
 function checkLimits(script) {
@@ -77,11 +86,18 @@ function checkLimits(script) {
 }
 
 if (require.main === module) {
-  const script = currentCloudScript();
+  const arg = (name) => {
+    const i = process.argv.indexOf(name);
+    return i > -1 ? process.argv[i + 1] : undefined;
+  };
+  const onlyEmailSha256 = arg("--only-email-sha256");
+  const out = onlyEmailSha256 ? arg("--out") : OUT;
+  if (!out) throw new Error("--only-email-sha256 needs --out <file>: the shared variant is never committed");
+  const script = currentCloudScript({ onlyEmailSha256 });
   const { lines } = checkLimits(script);
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, script);
-  console.log(`cloud setup script → ${path.relative(process.cwd(), OUT)} (${lines} lines)`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, script);
+  console.log(`cloud setup script → ${path.relative(process.cwd(), out)} (${lines} lines)`);
 }
 
 module.exports = { buildCloudScript, currentCloudScript, checkLimits, OUT, MAX_LINES, MAX_LINE_BYTES };

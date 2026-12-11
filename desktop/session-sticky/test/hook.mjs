@@ -8,6 +8,8 @@ import {
   buildRequest,
   cloudSessionUrl,
   resolveConfig,
+  emailSha256,
+  isOwnSession,
   DEFAULT_ANON_KEY,
   DEFAULT_SUPABASE_URL,
 } from "../hook/workstream-hook.mjs";
@@ -113,4 +115,31 @@ test("the hook posts to the RPC end to end and always exits 0", async () => {
   assert.equal((await runHook("not json", env)).code, 0);
   assert.equal((await runHook(JSON.stringify({ session_id: "x" }), { ...env, SUPABASE_URL: "http://127.0.0.1:1" })).code, 0);
   assert.equal((await runHook(JSON.stringify({ session_id: "x" }), { WORKSTREAM_ENV_FILE: "/nonexistent" })).code, 0);
+});
+
+test("only-email filter: owner's sessions report, teammates' and unknowns don't", () => {
+  const cfg = resolveConfig({}, { WORKSTREAM_ONLY_EMAIL_SHA256: emailSha256("Owner@Example.com ") });
+  assert.equal(emailSha256("owner@example.com"), emailSha256(" OWNER@example.com"));
+  assert.equal(isOwnSession(cfg, { CLAUDE_CODE_USER_EMAIL: "owner@example.com" }), true);
+  assert.equal(isOwnSession(cfg, { CLAUDE_CODE_USER_EMAIL: "teammate@example.com" }), false);
+  assert.equal(isOwnSession(cfg, {}), false);
+  assert.equal(isOwnSession(resolveConfig({}, {}), {}), true);
+});
+
+test("a teammate's session in a filtered environment sends nothing", async () => {
+  let hits = 0;
+  const srv = http.createServer((req, res) => { hits++; res.end("null"); });
+  await new Promise((r) => srv.listen(0, r));
+  const env = {
+    SUPABASE_URL: `http://127.0.0.1:${srv.address().port}`,
+    WORKSTREAM_TOKEN_VIA_PROXY: "1",
+    WORKSTREAM_ONLY_EMAIL_SHA256: emailSha256("owner@example.com"),
+    WORKSTREAM_ENV_FILE: "/nonexistent",
+  };
+  const payload = JSON.stringify({ session_id: "t1", cwd: "/x", hook_event_name: "Stop" });
+  assert.equal((await runHook(payload, { ...env, CLAUDE_CODE_USER_EMAIL: "teammate@example.com" })).code, 0);
+  assert.equal(hits, 0);
+  assert.equal((await runHook(payload, { ...env, CLAUDE_CODE_USER_EMAIL: "owner@example.com" })).code, 0);
+  assert.equal(hits, 1);
+  srv.close();
 });

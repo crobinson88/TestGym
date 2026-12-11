@@ -16,9 +16,15 @@
 //   SUPABASE_SERVICE_ROLE_KEY → rpc/workstream_upsert (the original Mac setup).
 // Read from the environment first, then ~/.claude/workstream.env.
 //
+// WORKSTREAM_ONLY_EMAIL_SHA256 (shared/organization cloud environments): only
+// report sessions whose CLAUDE_CODE_USER_EMAIL hashes to this, so teammates'
+// sessions in the same environment never land on the owner's note. A hash,
+// not the address, because setup scripts are readable by the whole org.
+//
 // Never fails a turn: every error is swallowed and the exit code is always 0.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +59,7 @@ export function resolveConfig(env, fileVars = {}) {
     anonKey: pick("SUPABASE_ANON_KEY") || DEFAULT_ANON_KEY,
     token: pick("WORKSTREAM_TOKEN"),
     tokenViaProxy: pick("WORKSTREAM_TOKEN_VIA_PROXY") === "1",
+    onlyEmailSha256: pick("WORKSTREAM_ONLY_EMAIL_SHA256").toLowerCase(),
     serviceKey: pick("SUPABASE_SERVICE_ROLE_KEY"),
   };
 }
@@ -104,6 +111,17 @@ function isJwt(key) {
 
 // Token beats service key: it's the narrower credential, so a machine that has
 // both never uses more access than it needs.
+export function emailSha256(email) {
+  return createHash("sha256").update(String(email).trim().toLowerCase(), "utf8").digest("hex");
+}
+
+// No filter → everyone's sessions report (personal machines and environments).
+export function isOwnSession(cfg, env) {
+  if (!cfg.onlyEmailSha256) return true;
+  const email = env.CLAUDE_CODE_USER_EMAIL;
+  return Boolean(email) && emailSha256(email) === cfg.onlyEmailSha256;
+}
+
 export function buildRequest(cfg, report) {
   if (cfg.token || cfg.tokenViaProxy) {
     const headers = { apikey: cfg.anonKey, "Content-Type": "application/json" };
@@ -152,6 +170,7 @@ async function main() {
     // Env-only (cloud) or not configured.
   }
   const cfg = resolveConfig(process.env, fileVars);
+  if (!isOwnSession(cfg, process.env)) return;
   const payload = JSON.parse((await readStdin()) || "{}");
   const report = buildReport(payload, process.env, gitBranch(payload.cwd));
   if (!report) return;

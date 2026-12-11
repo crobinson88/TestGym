@@ -137,6 +137,7 @@ Then:
    - **Network secret:** host `rgslyxzeyjiypzilpxpf.supabase.co`, header `X-Workstream-Token`, no prefix, value = your token. This also allows the host.
    - **Setup script:** `cloud/setup-script.sh`, 47 lines. It installs the hook and writes `WORKSTREAM_TOKEN_VIA_PROXY=1`, so the hook sends `p_token: null` and the database reads the token from the header the proxy injects.
    - Never put the token in an environment variable or the setup script: both are stored in plain text.
+   - **Shared (organization) environments, e.g. TGM:** use a separate **report-only** token and the owner-only variant of the script. Run `node scripts/cloud-token.js tgm` (prints the hash; the token goes in the secure form). The token is registered with `scope = 'report'`, so teammates' sessions, which get it injected too, can add rows but never read your list. Build the script with `node scripts/cloud-script.js --only-email-sha256 <sha256 of your account email> --out <file>`. It writes `WORKSTREAM_ONLY_EMAIL_SHA256`, so only sessions whose `CLAUDE_CODE_USER_EMAIL` matches report. That variant is never committed.
    - The cloud hook runs as `node --use-env-proxy`: Node's `fetch` ignores `HTTPS_PROXY` without it, and in a cloud session the proxy is the only way out (it is also what injects the token).
 3. **Restart the note** so it picks up the token: tray menu → Quit, then open Session Sticky.
 
