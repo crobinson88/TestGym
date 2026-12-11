@@ -50,7 +50,7 @@ function buildCloudScript(hookSrc, installSrc) {
     'printf %s "$I" | base64 -d | gunzip > "$d/workstream-install-hook.mjs" || true',
     'f="$d/workstream.env"',
     "grep -qs '^WORKSTREAM_TOKEN_VIA_PROXY=1' \"$f\" || echo 'WORKSTREAM_TOKEN_VIA_PROXY=1' >> \"$f\" || true",
-    'node "$d/workstream-install-hook.mjs" "$d/workstream-hook.mjs" || true',
+    'node "$d/workstream-install-hook.mjs" "$d/workstream-hook.mjs" --env-proxy || true',
     "exit 0",
     "",
   ].join("\n");

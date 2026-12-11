@@ -137,6 +137,7 @@ Then:
    - **Network secret:** host `rgslyxzeyjiypzilpxpf.supabase.co`, header `X-Workstream-Token`, no prefix, value = your token. This also allows the host.
    - **Setup script:** `cloud/setup-script.sh`, 47 lines. It installs the hook and writes `WORKSTREAM_TOKEN_VIA_PROXY=1`, so the hook sends `p_token: null` and the database reads the token from the header the proxy injects.
    - Never put the token in an environment variable or the setup script: both are stored in plain text.
+   - The cloud hook runs as `node --use-env-proxy`: Node's `fetch` ignores `HTTPS_PROXY` without it, and in a cloud session the proxy is the only way out (it is also what injects the token).
 3. **Restart the note** so it picks up the token: tray menu → Quit, then open Session Sticky.
 
 The hook is plain Node, with no bash, `jq` or `curl`, so it runs on Windows too. It never blocks or fails a Claude turn: 4 s timeout, errors swallowed, always exits 0.

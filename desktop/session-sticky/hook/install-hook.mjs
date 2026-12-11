@@ -2,7 +2,11 @@
 // Wires workstream-hook.mjs into Claude Code's user settings
 // (~/.claude/settings.json) on SessionStart / Notification / Stop / SessionEnd.
 //
-//   node install-hook.mjs [path/to/workstream-hook.mjs]
+//   node install-hook.mjs [path/to/workstream-hook.mjs] [--env-proxy]
+//
+// --env-proxy is for Claude Code cloud sessions: Node's fetch ignores
+// HTTPS_PROXY unless started with --use-env-proxy, and there the proxy is the
+// only way out (it also injects the token header).
 //
 // Idempotent: entries pointing at a workstream-hook.mjs are replaced, never
 // duplicated, and everything else in the file is left alone. The file is
@@ -20,8 +24,9 @@ const MARKER = "workstream-hook.mjs";
 
 // Forward slashes work in cmd, PowerShell and Git Bash alike, which is what
 // Claude Code on Windows may run the command through.
-export function hookCommand(hookPath) {
-  return `node "${String(hookPath).replace(/\\/g, "/")}"`;
+export function hookCommand(hookPath, { envProxy = false } = {}) {
+  const flags = envProxy ? "--use-env-proxy --no-warnings " : "";
+  return `node ${flags}"${String(hookPath).replace(/\\/g, "/")}"`;
 }
 
 function isOurs(group) {
@@ -39,7 +44,7 @@ export function mergeHooks(settings, command) {
   return next;
 }
 
-export function installHook({ hookPath, settingsPath, now = new Date() }) {
+export function installHook({ hookPath, settingsPath, envProxy = false, now = new Date() }) {
   let current = {};
   let raw = null;
   if (existsSync(settingsPath)) {
@@ -50,7 +55,7 @@ export function installHook({ hookPath, settingsPath, now = new Date() }) {
       throw new Error(`${settingsPath} isn't valid JSON — fix it by hand, nothing was changed.`);
     }
   }
-  const next = mergeHooks(current, hookCommand(hookPath));
+  const next = mergeHooks(current, hookCommand(hookPath, { envProxy }));
   const text = `${JSON.stringify(next, null, 2)}\n`;
   if (raw === text) return { changed: false, backup: null };
   let backup = null;
@@ -66,10 +71,12 @@ export function installHook({ hookPath, settingsPath, now = new Date() }) {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const claudeDir = join(homedir(), ".claude");
-  const hookPath = resolve(process.argv[2] || join(claudeDir, "workstream-hook.mjs"));
+  const args = process.argv.slice(2);
+  const envProxy = args.includes("--env-proxy");
+  const hookPath = resolve(args.find((a) => !a.startsWith("--")) || join(claudeDir, "workstream-hook.mjs"));
   const settingsPath = process.env.CLAUDE_SETTINGS_FILE || join(claudeDir, "settings.json");
   try {
-    const { changed, backup } = installHook({ hookPath, settingsPath });
+    const { changed, backup } = installHook({ hookPath, settingsPath, envProxy });
     console.log(changed ? `Hook wired into ${settingsPath}${backup ? ` (backup: ${backup})` : ""}` : "Hook already wired in.");
   } catch (err) {
     console.error(err.message);

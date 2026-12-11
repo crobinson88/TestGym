@@ -17,6 +17,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sticky-setup-"));
 
 test("hookCommand uses forward slashes so any Windows shell runs it", () => {
   assert.equal(hookCommand("C:\\Users\\carob\\.claude\\workstream-hook.mjs"), 'node "C:/Users/carob/.claude/workstream-hook.mjs"');
+  assert.equal(hookCommand("/root/.claude/workstream-hook.mjs", { envProxy: true }), 'node --use-env-proxy --no-warnings "/root/.claude/workstream-hook.mjs"');
 });
 
 test("mergeHooks adds all four events, keeps other hooks, never duplicates", () => {
@@ -100,7 +101,8 @@ test("the cloud setup script installs a working hook into a fresh HOME", () => {
   assert.equal(fs.readFileSync(hook, "utf8"), fs.readFileSync(path.join(ROOT, "hook", "workstream-hook.mjs"), "utf8"));
   const settings = JSON.parse(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8"));
   assert.deepEqual(settings.permissions, { allow: ["Bash"] });
-  assert.equal(settings.hooks.Notification[0].hooks[0].command, `node "${hook}"`);
+  // Cloud: fetch must go through the proxy, which only --use-env-proxy enables.
+  assert.equal(settings.hooks.Notification[0].hooks[0].command, `node --use-env-proxy --no-warnings "${hook}"`);
   // Running it again (a re-provisioned container) changes nothing.
   execFileSync("bash", [path.join(ROOT, "cloud", "setup-script.sh")], { env: { PATH: process.env.PATH, HOME: home }, stdio: "pipe" });
   assert.equal(JSON.parse(fs.readFileSync(path.join(home, ".claude", "settings.json"), "utf8")).hooks.Stop.length, 1);
