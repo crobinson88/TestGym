@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   buildReport,
+  sessionLabel,
   buildRequest,
   cloudSessionUrl,
   resolveConfig,
@@ -142,4 +143,26 @@ test("a teammate's session in a filtered environment sends nothing", async () =>
   assert.equal((await runHook(payload, { ...env, CLAUDE_CODE_USER_EMAIL: "owner@example.com" })).code, 0);
   assert.equal(hits, 1);
   srv.close();
+});
+
+test("set_session_title becomes the row label; other tools and other sessions are ignored", () => {
+  const env = { CLAUDE_CODE_REMOTE_SESSION_ID: "cse_01ABC" };
+  const p = (tool_input, tool_name = "mcp__claude-code-remote__set_session_title") => ({
+    session_id: "s1",
+    cwd: "/home/user/TGM_Service",
+    hook_event_name: "PostToolUse",
+    tool_name,
+    tool_input,
+  });
+  const r = buildReport(p({ session_id: "session_01ABC", title: "  TGM Core // demo guide " }), env, "claude/x");
+  assert.equal(r.p_metadata.label, "TGM Core // demo guide");
+  assert.equal(r.p_title, "TGM_Service (claude/x)");
+  assert.equal(r.p_status, "in_progress");
+  assert.equal(r.p_last_action, "Session named");
+  assert.equal(buildReport(p({ title: "No id given" }), env).p_metadata.label, "No id given");
+  assert.equal(buildReport(p({ session_id: "session_OTHER", title: "Someone else" }), env), null);
+  assert.equal(buildReport(p({ title: "   " }), env), null);
+  assert.equal(buildReport(p({ command: "ls" }, "Bash"), env), null);
+  assert.equal(sessionLabel(p({ title: "x".repeat(300) }), env).length, 200);
+  assert.equal(buildReport({ session_id: "s1", cwd: "/a", hook_event_name: "Stop" }).p_metadata.label, undefined);
 });

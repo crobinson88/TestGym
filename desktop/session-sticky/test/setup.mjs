@@ -20,7 +20,7 @@ test("hookCommand uses forward slashes so any Windows shell runs it", () => {
   assert.equal(hookCommand("/root/.claude/workstream-hook.mjs", { envProxy: true }), 'node --use-env-proxy --no-warnings "/root/.claude/workstream-hook.mjs"');
 });
 
-test("mergeHooks adds all four events, keeps other hooks, never duplicates", () => {
+test("mergeHooks adds every event, keeps other hooks, never duplicates", () => {
   const start = {
     model: "x",
     hooks: {
@@ -38,6 +38,10 @@ test("mergeHooks adds all four events, keeps other hooks, never duplicates", () 
     assert.equal(ours[0].hooks[0].command, 'node "/new/workstream-hook.mjs"');
   }
   assert.equal(once.hooks.Stop[0].hooks[0].command, "say done");
+  assert.equal(twice.hooks.PostToolUse.length, 1);
+  assert.equal(twice.hooks.PostToolUse[0].matcher, "mcp__.*__set_session_title");
+  assert.ok(new RegExp(`^(?:${twice.hooks.PostToolUse[0].matcher})$`).test("mcp__claude-code-remote__set_session_title"));
+  assert.equal(twice.hooks.Stop.at(-1).matcher, undefined);
 });
 
 test("installHook backs up, is idempotent, and refuses broken JSON", () => {

@@ -78,18 +78,39 @@ const EVENTS = {
   // A session that ends without a Stop (crash, closed terminal) would otherwise
   // sit on the board as running until the stale window catches it.
   SessionEnd: ["completed", "Session ended"],
+  PostToolUse: ["in_progress", "Session named"],
 };
+
+// Cloud sessions name themselves with the set_session_title tool ("TGM Core //
+// …"); that name is the claude.ai sidebar title, so it becomes the row's label.
+// Sent as metadata, which the RPC merges, so the per-turn repo/branch title
+// never overwrites it. A session renaming *another* session is ignored.
+export function sessionLabel(payload, env = {}) {
+  const tool = String((payload && payload.tool_name) || "");
+  if (!/set_session_title$/.test(tool)) return null;
+  const input = (payload && payload.tool_input) || {};
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (!title) return null;
+  if (input.session_id) {
+    const own = cloudSessionUrl(env.CLAUDE_CODE_REMOTE_SESSION_ID);
+    if (!own || own !== cloudSessionUrl(input.session_id)) return null;
+  }
+  return title.slice(0, 200);
+}
 
 export function buildReport(payload, env = {}, branch = "") {
   const sessionId = payload && payload.session_id;
   if (!sessionId) return null;
   const event = payload.hook_event_name || "";
+  const label = event === "PostToolUse" ? sessionLabel(payload, env) : null;
+  if (event === "PostToolUse" && !label) return null;
   const cwd = payload.cwd || "";
   const message = typeof payload.message === "string" ? payload.message : "";
   const [status, action] = EVENTS[event] || ["in_progress", message || event || "Working"];
   const project = cwd.split(/[\\/]+/).filter(Boolean).pop() || "Claude Code";
   const cleanBranch = branch && branch !== "HEAD" ? branch : "";
   const metadata = { cwd, branch: cleanBranch };
+  if (label) metadata.label = label;
   const url = cloudSessionUrl(env.CLAUDE_CODE_REMOTE_SESSION_ID);
   if (url) {
     metadata.remote = true;

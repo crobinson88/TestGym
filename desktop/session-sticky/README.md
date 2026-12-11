@@ -41,7 +41,7 @@ Polled every 8 s. No sign-in: the note reads `~/.claude/workstream.env`.
 | Sessions | How they reach the note |
 | --- | --- |
 | Claude Code on this computer (terminal or desktop-app Code tab) | Local transcripts straight away; live status once `npm run setup` wires the hook in |
-| Claude Code in the cloud (claude.ai/code, the app) | The cloud environment's setup script installs the same hook (see below). Rows are tagged **cloud**, and clicking one opens that session on claude.ai |
+| Claude Code in the cloud (claude.ai/code, the app) | The cloud environment's setup script installs the same hook (see below). Rows are tagged **cloud**, and clicking one opens that session on claude.ai. A row shows the session's own name (e.g. "TGM Core // …") once the session sets it, with repo (branch) underneath |
 | Cowork, regular claude.ai chats | No feed exists, so add them with **+** |
 
 **Credentials:** the note and the hooks use a **workstream token**, not the Supabase service-role key.
@@ -135,7 +135,7 @@ Then:
 1. **Switch the token on.** Send Claude the hash printed at the end. It's safe to share. Claude adds it to `workstream_tokens`; until then the footer says the token isn't switched on.
 2. **Cloud sessions.** In the cloud environment, which Claude can do for you, with an approval prompt for each step:
    - **Network secret:** host `rgslyxzeyjiypzilpxpf.supabase.co`, header `X-Workstream-Token`, no prefix, value = your token. This also allows the host.
-   - **Setup script:** `cloud/setup-script.sh`, 47 lines. It installs the hook and writes `WORKSTREAM_TOKEN_VIA_PROXY=1`, so the hook sends `p_token: null` and the database reads the token from the header the proxy injects.
+   - **Setup script:** `cloud/setup-script.sh`, 55 lines. It installs the hook and writes `WORKSTREAM_TOKEN_VIA_PROXY=1`, so the hook sends `p_token: null` and the database reads the token from the header the proxy injects.
    - Never put the token in an environment variable or the setup script: both are stored in plain text.
    - **Shared (organization) environments, e.g. TGM:** use a separate **report-only** token and the owner-only variant of the script. Run `node scripts/cloud-token.js tgm` (prints the hash; the token goes in the secure form). The token is registered with `scope = 'report'`, so teammates' sessions, which get it injected too, can add rows but never read your list. Build the script with `node scripts/cloud-script.js --only-email-sha256 <sha256 of your account email> --out <file>`. It writes `WORKSTREAM_ONLY_EMAIL_SHA256`, so only sessions whose `CLAUDE_CODE_USER_EMAIL` matches report. That variant is never committed.
    - The cloud hook runs as `node --use-env-proxy`: Node's `fetch` ignores `HTTPS_PROXY` without it, and in a cloud session the proxy is the only way out (it is also what injects the token).

@@ -19,7 +19,10 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const HOOK_EVENTS = ["SessionStart", "Notification", "Stop", "SessionEnd"];
+export const HOOK_EVENTS = ["SessionStart", "Notification", "Stop", "SessionEnd", "PostToolUse"];
+// PostToolUse only for the tool a session names itself with, so the hook isn't
+// spawned on every tool call.
+export const MATCHERS = { PostToolUse: "mcp__.*__set_session_title" };
 const MARKER = "workstream-hook.mjs";
 
 // Forward slashes work in cmd, PowerShell and Git Bash alike, which is what
@@ -38,7 +41,9 @@ export function mergeHooks(settings, command) {
   const hooks = { ...(next.hooks || {}) };
   for (const event of HOOK_EVENTS) {
     const kept = (Array.isArray(hooks[event]) ? hooks[event] : []).filter((g) => !isOurs(g));
-    hooks[event] = [...kept, { hooks: [{ type: "command", command, timeout: 10 }] }];
+    const group = { hooks: [{ type: "command", command, timeout: 10 }] };
+    if (MATCHERS[event]) group.matcher = MATCHERS[event];
+    hooks[event] = [...kept, group];
   }
   next.hooks = hooks;
   return next;
