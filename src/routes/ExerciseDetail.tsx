@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import {
   Bar,
   BarChart,
@@ -11,16 +11,16 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChevronLeft } from "lucide-react";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Segmented } from "@/components/ui/Segmented";
 import { useExercise, useExerciseStats, type ExerciseHistoryPoint } from "@/lib/hooks";
 import { useCategories } from "@/lib/hooks";
-import { cn, formatVolume, formatWeight, prettyDate, relativeDay } from "@/lib/utils";
+import { formatVolume, formatWeight, prettyDate, relativeDay } from "@/lib/utils";
 
 type Tab = "weight" | "reps" | "volume";
 
 export default function ExerciseDetail() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const exercise = useExercise(id);
   const categories = useCategories();
   const stats = useExerciseStats(id);
@@ -42,22 +42,9 @@ export default function ExerciseDetail() {
   const category = categories.find((c) => c.id === exercise.category_id);
 
   return (
-    <div className="space-y-6 p-4 pb-12">
-      <header className="flex items-center gap-2">
-        <button
-          onClick={() => navigate(-1)}
-          className="flex h-11 w-11 items-center justify-center rounded-xl hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <div className="min-w-0">
-          <div className="text-xs uppercase tracking-wide text-muted">
-            {category?.name}
-          </div>
-          <h1 className="truncate text-lg font-semibold">{exercise.name}</h1>
-        </div>
-      </header>
+    <div className="pb-12">
+      <PageHeader back title={exercise.name} subtitle={category?.name} />
+      <div className="space-y-6 px-4">
 
       <div className="grid grid-cols-2 gap-3">
         <StatCard
@@ -92,6 +79,7 @@ export default function ExerciseDetail() {
       </div>
 
       <RecentSessions data={stats.history.slice(-10).reverse()} />
+      </div>
     </div>
   );
 }
@@ -106,28 +94,14 @@ function StatCard({ label, value, sub }: { label: string; value: string; sub?: s
   );
 }
 
+const TABS = [
+  { value: "weight", label: "Max weight" },
+  { value: "reps", label: "Max reps" },
+  { value: "volume", label: "Volume" },
+] as const;
+
 function Tabs({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "weight", label: "Max weight" },
-    { id: "reps", label: "Max reps" },
-    { id: "volume", label: "Volume" },
-  ];
-  return (
-    <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface p-1">
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          onClick={() => onChange(t.id)}
-          className={cn(
-            "h-10 rounded-lg text-sm font-medium transition",
-            tab === t.id ? "bg-surface2 text-text" : "text-muted",
-          )}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <Segmented label="Chart" options={TABS} value={tab} onChange={onChange} />;
 }
 
 const CHART_HEIGHT = 220;

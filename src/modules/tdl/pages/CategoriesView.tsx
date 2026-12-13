@@ -1,8 +1,8 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Archive,
   ArchiveRestore,
-  ChevronLeft,
   Check,
   GripVertical,
   Pencil,
@@ -10,7 +10,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 import {
   DndContext,
   PointerSensor,
@@ -41,7 +40,6 @@ import {
 } from "../categories";
 
 export default function CategoriesView() {
-  const navigate = useNavigate();
   const rows = useCategoryRows();
   const blocking = useBlockingCounts();
 
@@ -149,21 +147,12 @@ export default function CategoriesView() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur">
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => navigate(`/tdl/${todayIsoDate()}`)}
-          aria-label="Back to today"
-          className="h-10 w-10"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </Button>
-        <h1 className="text-base font-semibold">Categories</h1>
-        <span className="ml-auto rounded-full bg-surface2 px-2 py-0.5 text-[11px] tabular-nums text-muted">
-          {activeRows.length}
-        </span>
-      </header>
+      <PageHeader
+        back={`/tdl/${todayIsoDate()}`}
+        title="Categories"
+        subtitle={`${activeRows.length} total`}
+        className="sticky top-0 z-10 border-b border-line bg-bg/95 backdrop-blur"
+      />
 
       <div className="p-3">
         {error && (

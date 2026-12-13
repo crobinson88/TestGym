@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ChevronRight } from "lucide-react";
+import { Chip, ChipRow } from "@/components/ui/Chip";
+import { Field } from "@/components/ui/Field";
+import { ListCard, ListRow } from "@/components/ui/ListRow";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { db } from "@/lib/db";
 import { useCategories, useExercises } from "@/lib/hooks";
-import { formatFull, formatWeight, relativeDay } from "@/lib/utils";
+import { addDays, formatFull, formatWeight, relativeDay, todayIsoDate } from "@/lib/utils";
 
 interface PerExerciseSummary {
   prWeight: number;
@@ -57,11 +59,24 @@ function useHistoryData(from: string, to: string): HistoryData | undefined {
   }, [from, to]);
 }
 
+type RangePreset = "all" | "3m" | "1m" | "custom";
+
+const PRESETS: { key: RangePreset; label: string; days?: number }[] = [
+  { key: "all", label: "All time" },
+  { key: "3m", label: "3 months", days: 91 },
+  { key: "1m", label: "1 month", days: 30 },
+  { key: "custom", label: "Custom" },
+];
+
 export function History() {
   const categories = useCategories();
   const exercises = useExercises();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [preset, setPreset] = useState<RangePreset>("all");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  const days = PRESETS.find((p) => p.key === preset)?.days;
+  const from = preset === "custom" ? customFrom : days ? addDays(todayIsoDate(), -days) : "";
+  const to = preset === "custom" ? customTo : "";
   const data = useHistoryData(from, to);
 
   const grouped = useMemo(() => {
@@ -77,95 +92,76 @@ export function History() {
   }
 
   const { summaries } = data;
-  const filtered = Boolean(from || to);
+  const rangeLabel = preset === "custom" ? (from || to ? "custom range" : "all time") : PRESETS.find((p) => p.key === preset)!.label.toLowerCase();
 
   return (
-    <div className="space-y-6 p-4">
-      <header>
-        <h1 className="text-2xl font-bold">History</h1>
-        <p className="text-sm text-muted">Tap an exercise to see its chart.</p>
-      </header>
+    <div className="pb-24">
+      <PageHeader title="History" subtitle="Tap an exercise to see its chart" />
 
-      <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="block text-xs uppercase tracking-wide text-muted">From</span>
-            <input
-              type="date"
-              value={from}
-              max={to || undefined}
-              onChange={(e) => setFrom(e.target.value)}
-              className="mt-1 h-12 w-full rounded-xl border border-line bg-surface2 px-3 text-base text-text"
-              aria-label="From date"
-            />
-          </label>
-          <label className="block">
-            <span className="block text-xs uppercase tracking-wide text-muted">To</span>
-            <input
-              type="date"
-              value={to}
-              min={from || undefined}
-              onChange={(e) => setTo(e.target.value)}
-              className="mt-1 h-12 w-full rounded-xl border border-line bg-surface2 px-3 text-base text-text"
-              aria-label="To date"
-            />
-          </label>
-        </div>
-        {filtered && (
-          <button
-            onClick={() => {
-              setFrom("");
-              setTo("");
-            }}
-            className="text-xs uppercase tracking-wide text-muted underline"
-          >
-            Clear filter
-          </button>
+      <div className="space-y-5 px-4">
+        <ChipRow label="Date range">
+          {PRESETS.map((p) => (
+            <Chip key={p.key} active={preset === p.key} onClick={() => setPreset(p.key)}>
+              {p.label}
+            </Chip>
+          ))}
+        </ChipRow>
+
+        {preset === "custom" && (
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="From">
+              <input
+                type="date"
+                value={customFrom}
+                max={customTo || undefined}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="h-12 w-full rounded-xl border border-line bg-surface px-3 text-base text-text"
+                aria-label="From date"
+              />
+            </Field>
+            <Field label="To">
+              <input
+                type="date"
+                value={customTo}
+                min={customFrom || undefined}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="h-12 w-full rounded-xl border border-line bg-surface px-3 text-base text-text"
+                aria-label="To date"
+              />
+            </Field>
+          </div>
         )}
-        <div className="flex items-baseline justify-between border-t border-line/70 pt-3">
-          <span className="text-xs uppercase tracking-wide text-muted">
-            Total volume · {filtered ? "filtered" : "all time"}
-          </span>
-          <span className="text-lg font-semibold tabular-nums">
-            {formatFull(data.totalVolume)} lb
-          </span>
-        </div>
-        <div className="text-xs text-muted">{data.totalSets.toLocaleString()} sets</div>
-      </section>
 
-      {grouped.map(({ category, exercises: exs }) => (
-        <section key={category.id}>
-          <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">
-            {category.name}
-          </h2>
-          <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
-            {exs.length === 0 && (
-              <li className="px-4 py-3 text-sm text-muted">No exercises.</li>
-            )}
+        <section className="flex items-end justify-between rounded-2xl border border-line bg-surface p-4">
+          <div>
+            <div className="text-xs uppercase tracking-wider text-muted">Total volume · {rangeLabel}</div>
+            <div className="mt-1 text-2xl font-bold tabular-nums">{formatFull(data.totalVolume)} lb</div>
+          </div>
+          <div className="text-sm text-muted tabular-nums">{data.totalSets.toLocaleString()} sets</div>
+        </section>
+
+        {grouped.map(({ category, exercises: exs }) => (
+          <ListCard key={category.id} title={category.name}>
+            {exs.length === 0 && <div className="px-4 py-3 text-sm text-muted">No exercises.</div>}
             {exs.map((e) => {
               const s = summaries.get(e.id);
               return (
-                <li key={e.id} className="border-b border-line/50 last:border-b-0">
-                  <Link
-                    to={`/history/${e.id}`}
-                    className="flex items-center justify-between px-4 py-3 transition active:bg-surface2"
-                  >
-                    <div>
-                      <div className="text-base font-medium">{e.name}</div>
-                      <div className="text-xs text-muted">
-                        {s
-                          ? `PR ${formatWeight(s.prWeight)} · last ${relativeDay(s.lastSession)} · ${s.sessionCount} sessions`
-                          : "no history"}
-                      </div>
-                    </div>
-                    <ChevronRight className="h-5 w-5 text-muted" />
-                  </Link>
-                </li>
+                <ListRow
+                  key={e.id}
+                  to={`/history/${e.id}`}
+                  chevron
+                  title={e.name}
+                  detail={
+                    s
+                      ? `PR ${formatWeight(s.prWeight)} · last ${relativeDay(s.lastSession)} · ${s.sessionCount} sessions`
+                      : "no history"
+                  }
+                />
               );
             })}
-          </ul>
-        </section>
-      ))}
+          </ListCard>
+        ))}
+      </div>
     </div>
   );
 }
