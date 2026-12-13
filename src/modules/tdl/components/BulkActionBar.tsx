@@ -33,7 +33,7 @@ export function BulkActionBar({
   const allSelected = totalSelectable > 0 && selectedCount === totalSelectable;
 
   return (
-    <div className="sticky bottom-0 z-20 -mx-3 mt-3 border-t border-line bg-surface/95 px-3 py-2 backdrop-blur">
+    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 -mx-3 mt-3 lg:bottom-0 border-t border-line bg-surface/95 px-3 py-2 backdrop-blur">
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
