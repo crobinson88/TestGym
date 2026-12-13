@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronLeft, Flame, RotateCcw } from "lucide-react";
+import { Check, Flame, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StickyActions } from "@/components/ui/StickyActions";
+import { Field } from "@/components/ui/Field";
 import { cn } from "@/lib/utils";
 import { syncEngine } from "@/lib/sync";
 import type { BodySex } from "@/lib/database.types";
@@ -79,8 +82,18 @@ export default function FoodGoals() {
     proteinNum >= 0 &&
     overrideValid;
 
+  const [attempted, setAttempted] = useState(false);
+  const calorieError =
+    attempted && !(calorieGoal.trim() && Number.isFinite(calorieNum) && calorieNum >= 0) ? "Set a daily calorie goal, e.g. 2200." : null;
+  const proteinError =
+    attempted && !(proteinGoal.trim() && Number.isFinite(proteinNum) && proteinNum >= 0) ? "Set a daily protein goal in grams." : null;
+
   async function save() {
-    if (!goalsValid || saving) return;
+    if (saving) return;
+    if (!goalsValid) {
+      setAttempted(true);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -103,22 +116,13 @@ export default function FoodGoals() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={() => navigate("/food")}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <span className="font-medium text-text">Goals &amp; balance</span>
-      </div>
+    <div className="pb-44">
+      <PageHeader back="/food" title="Goals & balance" />
 
-      <div className="flex-1 space-y-6 overflow-y-auto p-4">
+      <div className="space-y-6 px-4 pt-2">
         <section className="space-y-4">
-          <h2 className="text-xs uppercase tracking-wider text-muted">Daily goals</h2>
-          <Field label="Calorie goal (kcal)">
+          <h2 className="text-lg font-semibold">Daily goals</h2>
+          <Field label="Calorie goal (kcal)" error={calorieError}>
             <Input
               type="number"
               inputMode="numeric"
@@ -128,7 +132,7 @@ export default function FoodGoals() {
               placeholder="e.g. 2200"
             />
           </Field>
-          <Field label="Protein goal (g)">
+          <Field label="Protein goal (g)" error={proteinError}>
             <Input
               type="number"
               inputMode="numeric"
@@ -141,18 +145,19 @@ export default function FoodGoals() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-xs uppercase tracking-wider text-muted">Body profile</h2>
+          <h2 className="text-lg font-semibold">Body profile</h2>
           <p className="-mt-2 text-sm text-muted">
             Used to estimate your baseline burn. Logged gym cardio is added on top.
           </p>
 
-          <Field label="Sex">
+          <Field label="Sex" as="div">
             <div className="grid grid-cols-2 gap-2">
               {(["male", "female"] as const).map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => setSex(s)}
+                  aria-pressed={sex === s}
                   className={cn(
                     "h-12 rounded-xl border text-base capitalize transition",
                     sex === s
@@ -189,7 +194,7 @@ export default function FoodGoals() {
             </Field>
           </div>
 
-          <Field label="Height">
+          <Field label="Height" as="div">
             <div className="grid grid-cols-2 gap-2">
               <div className="flex items-center gap-2">
                 <Input
@@ -219,13 +224,14 @@ export default function FoodGoals() {
             </div>
           </Field>
 
-          <Field label="Base activity">
+          <Field label="Base activity" as="div">
             <div className="grid grid-cols-2 gap-2">
               {ACTIVITY_LEVELS.map((lvl) => (
                 <button
                   key={lvl.value}
                   type="button"
                   onClick={() => setActivity(lvl.value)}
+                  aria-pressed={activity === lvl.value}
                   className={cn(
                     "rounded-xl border px-3 py-2 text-left transition",
                     activity === lvl.value
@@ -244,7 +250,7 @@ export default function FoodGoals() {
             <div className="flex items-center gap-3">
               <Flame className="h-6 w-6 shrink-0 text-accent" />
               <div className="min-w-0 flex-1">
-                <div className="text-xs uppercase tracking-wide text-muted">Baseline daily burn</div>
+                <div className="text-sm text-muted">Baseline daily burn</div>
                 {baseline != null ? (
                   <div className="text-xl font-bold tabular-nums text-text">
                     {baseline} <span className="text-sm font-normal text-muted">kcal/day</span>
@@ -257,7 +263,7 @@ export default function FoodGoals() {
               </div>
             </div>
             <label className="block space-y-2">
-              <span className="text-xs uppercase tracking-wide text-muted">Your own number (kcal/day)</span>
+              <span className="text-sm font-medium">Your own number (kcal/day)</span>
               <div className="flex items-center gap-2">
                 <Input
                   type="number"
@@ -278,8 +284,10 @@ export default function FoodGoals() {
                   </button>
                 )}
               </div>
-              <span className="block text-xs text-muted">
-                {overrideNum != null && overrideValid
+              <span className={cn("block text-sm", overrideValid ? "text-muted" : "text-warn")}>
+                {!overrideValid
+                  ? "Enter a number of calories, or clear it to use the estimate."
+                  : overrideNum != null
                   ? estimate != null
                     ? `Overriding the ${estimate} kcal estimate.`
                     : "Used as your baseline burn."
@@ -294,28 +302,28 @@ export default function FoodGoals() {
             {error}
           </div>
         )}
-
-        <div className="pt-1">
-          <Button onClick={save} size="lg" className="w-full" disabled={!goalsValid || saving}>
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                <Check className="mr-2 h-5 w-5" /> Save
-              </>
-            )}
-          </Button>
-        </div>
       </div>
-    </div>
-  );
-}
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-2">
-      <span className="text-xs uppercase tracking-wide text-muted">{label}</span>
-      {children}
-    </label>
+      <StickyActions
+        summary={
+          baseline != null ? (
+            <>
+              <span>Baseline burn</span>
+              <span className="font-semibold tabular-nums text-text">{baseline} kcal/day</span>
+            </>
+          ) : undefined
+        }
+      >
+        <Button onClick={save} size="lg" className="w-full" disabled={saving}>
+          {saving ? (
+            "Saving…"
+          ) : (
+            <>
+              <Check className="mr-2 h-5 w-5" /> Save goals
+            </>
+          )}
+        </Button>
+      </StickyActions>
+    </div>
   );
 }

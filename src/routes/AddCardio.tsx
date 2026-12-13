@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronLeft, Minus, Plus } from "lucide-react";
+import { Check, Minus, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { ListCard, ListRow } from "@/components/ui/ListRow";
+import { StickyActions } from "@/components/ui/StickyActions";
 import { syncEngine } from "@/lib/sync";
 import { useMetActivities } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -48,133 +51,103 @@ export function AddCardio() {
     }
   }
 
-  return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={goBack}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <div className="min-w-0 truncate text-sm text-muted">
-          {activity ? (
-            <span className="font-medium text-text">{activity.name}</span>
-          ) : (
-            <span className="font-medium text-text">Pick a cardio activity</span>
-          )}
-        </div>
-      </div>
+  const metMinutes = activity ? Math.round(activity.met_value * minutes) : 0;
 
-      <div className="relative flex-1 overflow-y-auto p-4">
-        {activities === undefined && (
-          <div className="py-12 text-center text-muted">Loading...</div>
-        )}
+  return (
+    <div className="relative pb-40">
+      <PageHeader
+        onBack={goBack}
+        title={activity ? activity.name : "Log cardio"}
+        subtitle={activity ? `${activity.met_value} MET` : "Pick an activity"}
+      />
+
+      <div className="px-4">
+        {activities === undefined && <div className="py-12 text-center text-muted">Loading...</div>}
 
         {activities && activityId === null && (
-          <ul className="space-y-2">
+          <ListCard>
             {activities.map((a) => (
-              <li key={a.id}>
-                <button
-                  onClick={() => setActivityId(a.id)}
-                  className="flex w-full items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 text-left transition active:scale-[0.99] hover:bg-surface2"
-                >
-                  <span className="text-base font-medium">{a.name}</span>
-                  <span className="text-sm text-muted tabular-nums">{a.met_value} MET</span>
-                </button>
-              </li>
+              <ListRow
+                key={a.id}
+                title={a.name}
+                right={<span className="text-sm tabular-nums text-muted">{a.met_value} MET</span>}
+                chevron
+                onClick={() => setActivityId(a.id)}
+              />
             ))}
-            {activities.length === 0 && (
-              <li className="py-12 text-center text-muted">
-                No cardio activities seeded.
-              </li>
-            )}
-          </ul>
+            {activities.length === 0 && <div className="py-12 text-center text-muted">No cardio activities seeded.</div>}
+          </ListCard>
         )}
 
         {activity && (
-          <div className="flex h-full flex-col">
-            <div className="mb-4 text-center text-sm text-muted">
-              {activity.met_value} MET
+          <div className="space-y-6 pt-2">
+            <div>
+              <Display label="Minutes" value={String(minutes)} />
+              <StepRow steps={MINUTE_STEPS} onTap={(delta) => setMinutes((m) => Math.max(0, m + delta))} />
+              {minutes <= 0 && <p className="mt-2 text-center text-sm text-warn">Add at least a minute to save.</p>}
             </div>
 
-            <Display label="Minutes" value={String(minutes)} />
-            <StepRow
-              steps={MINUTE_STEPS}
-              onTap={(delta) => setMinutes((m) => Math.max(0, m + delta))}
-            />
-
-            <div className="mt-6 text-center">
-              <div className="text-xs uppercase tracking-wide text-muted">
-                MET-minutes
-              </div>
-              <div className="mt-1 text-3xl font-semibold tabular-nums">
-                {Math.round(activity.met_value * minutes)}
-              </div>
-            </div>
-
-            <div className="mt-6 grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-2">
-                <span className="text-xs uppercase tracking-wide text-muted">
-                  Distance (optional)
-                </span>
+                <span className="text-sm font-medium">Distance</span>
                 <Input
                   type="number"
                   inputMode="decimal"
                   value={distance}
                   onChange={(e) => setDistance(e.target.value)}
-                  placeholder="e.g. 3.2"
+                  placeholder="Optional, e.g. 3.2"
                   disabled={saving}
                 />
               </label>
               <label className="block space-y-2">
-                <span className="text-xs uppercase tracking-wide text-muted">
-                  Calories (optional)
-                </span>
+                <span className="text-sm font-medium">Calories burned</span>
                 <Input
                   type="number"
                   inputMode="numeric"
                   value={calories}
                   onChange={(e) => setCalories(e.target.value)}
-                  placeholder="e.g. 320"
+                  placeholder="Optional, e.g. 320"
                   disabled={saving}
                 />
               </label>
             </div>
-            <p className="mt-2 text-xs text-muted">
-              Calories burned feed your food diary. Leave blank to estimate from MET-minutes.
+            <p className="-mt-3 text-sm text-muted">
+              Calories feed your food diary. Leave blank and they're estimated from MET-minutes.
             </p>
-
-            <div className="mt-auto pt-6">
-              <Button
-                onClick={save}
-                size="lg"
-                className="w-full"
-                disabled={saving || minutes <= 0}
-              >
-                {saving ? (
-                  "Saving..."
-                ) : (
-                  <>
-                    <Check className="mr-2 h-5 w-5" />
-                    Save cardio
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {flash && (
-          <div
-            role="status"
-            className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 rounded-full bg-success px-4 py-2 text-sm font-medium text-bg shadow-lg"
-          >
-            Saved ✓
           </div>
         )}
       </div>
+
+      {activity && (
+        <StickyActions
+          summary={
+            <>
+              <span>{minutes} min · {metMinutes} MET-min</span>
+              {calories.trim() && <span>{calories} kcal</span>}
+            </>
+          }
+        >
+          <Button onClick={save} size="lg" className="w-full" disabled={saving || minutes <= 0}>
+            {saving ? (
+              "Saving..."
+            ) : (
+              <>
+                <Check className="mr-2 h-5 w-5" />
+                Save cardio
+              </>
+            )}
+          </Button>
+        </StickyActions>
+      )}
+
+      {flash && (
+        <div
+          role="status"
+          className="pointer-events-none fixed left-1/2 top-4 z-30 -translate-x-1/2 rounded-full bg-success px-4 py-2 text-sm font-medium text-bg shadow-lg"
+        >
+          Saved ✓
+        </div>
+      )}
     </div>
   );
 }

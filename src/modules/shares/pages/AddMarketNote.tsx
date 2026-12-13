@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, ChevronLeft, Trash2 } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { cn, todayIsoDate } from "@/lib/utils";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StickyActions } from "@/components/ui/StickyActions";
+import { Field } from "@/components/ui/Field";
+import { DateChips } from "@/components/ui/DayNav";
+import { Chip } from "@/components/ui/Chip";
+import { todayIsoDate } from "@/lib/utils";
 import { syncEngine } from "@/lib/sync";
 import { useMarketNote } from "../hooks";
 import { MARKET_INDICES } from "../markets";
@@ -38,10 +42,20 @@ export default function AddMarketNote() {
     );
   }
 
-  const valid = indices.length > 0 && body.trim().length > 0;
+  const errors = {
+    indices: indices.length > 0 ? null : "Tag at least one index.",
+    body: body.trim() ? null : "Write the note first.",
+  };
+  const valid = !errors.indices && !errors.body;
+  const [attempted, setAttempted] = useState(false);
+  const show = (e: string | null) => (attempted ? e : null);
 
   async function save() {
-    if (!valid || saving) return;
+    if (saving) return;
+    if (!valid) {
+      setAttempted(true);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -79,51 +93,25 @@ export default function AddMarketNote() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={() => navigate("/shares/markets")}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <span className="font-medium text-text">
-          {editing ? "Edit note" : "Add market note"}
-        </span>
-      </div>
+    <div className="pb-40">
+      <PageHeader back="/shares/markets" title={editing ? "Edit note" : "Add market note"} />
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-4">
-        <div className="space-y-2">
-          <span className="text-xs uppercase tracking-wide text-muted">Indices</span>
+      <div className="space-y-5 px-4 pt-2">
+        <Field label="Indices" as="div" error={show(errors.indices)}>
           <div className="flex flex-wrap gap-2">
-            {MARKET_INDICES.map((idx) => {
-              const on = indices.includes(idx.key);
-              return (
-                <button
-                  key={idx.key}
-                  type="button"
-                  onClick={() => toggleIndex(idx.key)}
-                  aria-pressed={on}
-                  className={cn(
-                    "h-11 rounded-xl border px-4 text-sm font-medium transition active:scale-95",
-                    on
-                      ? "border-accent bg-accent/15 text-accent"
-                      : "border-line bg-surface text-muted hover:text-text",
-                  )}
-                >
-                  {idx.label}
-                </button>
-              );
-            })}
+            {MARKET_INDICES.map((idx) => (
+              <Chip key={idx.key} active={indices.includes(idx.key)} onClick={() => toggleIndex(idx.key)}>
+                {idx.label}
+              </Chip>
+            ))}
           </div>
-        </div>
-
-        <Field label="Date">
-          <Input type="date" value={notedAt} onChange={(e) => setNotedAt(e.target.value)} />
         </Field>
 
-        <Field label="Note">
+        <Field label="Date" as="div">
+          <DateChips value={notedAt} onChange={setNotedAt} max={todayIsoDate()} />
+        </Field>
+
+        <Field label="Note" error={show(errors.body)}>
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
@@ -138,39 +126,24 @@ export default function AddMarketNote() {
             {error}
           </div>
         )}
-
-        <div className="space-y-3 pt-2">
-          <Button onClick={save} size="lg" className="w-full" disabled={!valid || saving}>
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Add note"}
-              </>
-            )}
-          </Button>
-          {editing && (
-            <Button
-              variant="ghost"
-              size="lg"
-              className="w-full text-warn"
-              onClick={remove}
-              disabled={saving}
-            >
-              <Trash2 className="mr-2 h-5 w-5" /> Delete
-            </Button>
-          )}
-        </div>
       </div>
-    </div>
-  );
-}
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-2">
-      <span className="text-xs uppercase tracking-wide text-muted">{label}</span>
-      {children}
-    </label>
+      <StickyActions>
+        {editing && (
+          <Button variant="secondary" size="lg" className="text-warn" onClick={remove} disabled={saving} aria-label="Delete note">
+            <Trash2 className="h-5 w-5" />
+          </Button>
+        )}
+        <Button onClick={save} size="lg" className="flex-1" disabled={saving}>
+          {saving ? (
+            "Saving…"
+          ) : (
+            <>
+              <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Add note"}
+            </>
+          )}
+        </Button>
+      </StickyActions>
+    </div>
   );
 }

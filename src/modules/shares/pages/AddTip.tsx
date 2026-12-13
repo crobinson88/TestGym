@@ -1,8 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, ChevronLeft, Trash2 } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StickyActions } from "@/components/ui/StickyActions";
+import { Field } from "@/components/ui/Field";
+import { DateChips } from "@/components/ui/DayNav";
 import { syncEngine } from "@/lib/sync";
 import { todayIsoDate } from "@/lib/utils";
 import { useTip } from "../hooks";
@@ -32,10 +36,20 @@ export default function AddTip() {
     }
   }, [editing, existing, hydrated]);
 
-  const valid = ticker.trim().length > 0 && tippedBy.trim().length > 0;
+  const errors = {
+    ticker: ticker.trim() ? null : "Enter the ticker they flagged.",
+    tippedBy: tippedBy.trim() ? null : "Who tipped it? A first name is fine.",
+  };
+  const valid = !errors.ticker && !errors.tippedBy;
+  const [attempted, setAttempted] = useState(false);
+  const show = (e: string | null) => (attempted ? e : null);
 
   async function save() {
-    if (!valid || saving) return;
+    if (saving) return;
+    if (!valid) {
+      setAttempted(true);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -75,23 +89,14 @@ export default function AddTip() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={() => navigate("/shares/tips")}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <span className="font-medium text-text">{editing ? "Edit tip" : "Add tip"}</span>
-      </div>
+    <div className="pb-40">
+      <PageHeader back="/shares/tips" title={editing ? "Edit tip" : "Add tip"} />
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-4">
-        <Field label="Ticker">
+      <div className="space-y-5 px-4 pt-2">
+        <Field label="Ticker" error={show(errors.ticker)}>
           <Input
             value={ticker}
-            onChange={(e) => setTicker(e.target.value)}
+            onChange={(e) => setTicker(e.target.value.toUpperCase())}
             placeholder="AAPL"
             autoCapitalize="characters"
             autoCorrect="off"
@@ -99,7 +104,7 @@ export default function AddTip() {
           />
         </Field>
 
-        <Field label="Tipped by">
+        <Field label="Tipped by" error={show(errors.tippedBy)}>
           <Input
             value={tippedBy}
             onChange={(e) => setTippedBy(e.target.value)}
@@ -107,8 +112,8 @@ export default function AddTip() {
           />
         </Field>
 
-        <Field label="Received">
-          <Input type="date" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} />
+        <Field label="Received" as="div">
+          <DateChips value={receivedAt} onChange={setReceivedAt} max={todayIsoDate()} label="Received" />
         </Field>
 
         <Field label="Note">
@@ -126,39 +131,24 @@ export default function AddTip() {
             {error}
           </div>
         )}
-
-        <div className="space-y-3 pt-2">
-          <Button onClick={save} size="lg" className="w-full" disabled={!valid || saving}>
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Add tip"}
-              </>
-            )}
-          </Button>
-          {editing && (
-            <Button
-              variant="ghost"
-              size="lg"
-              className="w-full text-warn"
-              onClick={remove}
-              disabled={saving}
-            >
-              <Trash2 className="mr-2 h-5 w-5" /> Delete
-            </Button>
-          )}
-        </div>
       </div>
-    </div>
-  );
-}
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-2">
-      <span className="text-xs uppercase tracking-wide text-muted">{label}</span>
-      {children}
-    </label>
+      <StickyActions>
+        {editing && (
+          <Button variant="secondary" size="lg" className="text-warn" onClick={remove} disabled={saving} aria-label="Delete tip">
+            <Trash2 className="h-5 w-5" />
+          </Button>
+        )}
+        <Button onClick={save} size="lg" className="flex-1" disabled={saving}>
+          {saving ? (
+            "Saving…"
+          ) : (
+            <>
+              <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Add tip"}
+            </>
+          )}
+        </Button>
+      </StickyActions>
+    </div>
   );
 }

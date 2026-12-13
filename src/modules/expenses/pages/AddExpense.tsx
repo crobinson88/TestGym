@@ -3,7 +3,6 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import {
   Camera,
   Check,
-  ChevronLeft,
   FileText,
   ImageIcon,
   Loader2,
@@ -13,10 +12,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StickyActions } from "@/components/ui/StickyActions";
+import { Field } from "@/components/ui/Field";
+import { DateChips } from "@/components/ui/DayNav";
+import { Chip, ChipRow } from "@/components/ui/Chip";
 import { useAuth } from "@/lib/auth";
 import { useOnline } from "@/lib/online";
 import { syncEngine } from "@/lib/sync";
-import { addDays, cn, todayIsoDate } from "@/lib/utils";
+import { cn, todayIsoDate } from "@/lib/utils";
 import type { ExpenseStatus, TradeCurrency } from "@/lib/database.types";
 import { scanReceipt } from "@/modules/venmo/receipt";
 import { useExpense, useExpenses } from "../hooks";
@@ -25,6 +29,7 @@ import {
   EXPENSE_CATEGORIES,
   EXPENSE_STATUSES,
   STATUS_LABEL,
+  formatMoney,
   parseAmount,
   reimburseTags,
   tagKey,
@@ -107,7 +112,14 @@ export default function AddExpense() {
 
   const tags = useMemo(() => reimburseTags(all ?? []), [all]);
   const parsedAmount = parseAmount(amount);
-  const valid = parsedAmount !== null && merchant.trim() !== "" && via.trim() !== "" && !!date;
+  const errors = {
+    amount: parsedAmount !== null ? null : "Enter the amount, e.g. 42.50.",
+    merchant: merchant.trim() ? null : "Who did you pay?",
+    via: via.trim() ? null : "Who pays you back? Pick one below or type a new one.",
+  };
+  const valid = !errors.amount && !errors.merchant && !errors.via && !!date;
+  const [attempted, setAttempted] = useState(false);
+  const show = (e: string | null) => (attempted ? e : null);
 
   async function attach(file: File, scan: boolean) {
     if (!online) {
@@ -170,7 +182,11 @@ export default function AddExpense() {
   }
 
   async function save() {
-    if (!valid || saving || parsedAmount === null) return;
+    if (saving) return;
+    if (!valid || parsedAmount === null) {
+      setAttempted(true);
+      return;
+    }
     setSaving(true);
     setError(null);
     const fields = {
@@ -220,23 +236,14 @@ export default function AddExpense() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={back}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <span className="font-medium text-text">{editing ? "Edit expense" : "Add expense"}</span>
-      </div>
+    <div className="pb-44">
+      <PageHeader onBack={back} title={editing ? "Edit expense" : "Add expense"} />
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFile(true)} />
       <input ref={libraryRef} type="file" accept="image/*" className="hidden" onChange={onFile(true)} />
       <input ref={attachRef} type="file" accept="image/*,application/pdf" className="hidden" onChange={onFile(false)} />
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-4">
+      <div className="space-y-5 px-4 pt-2">
         {!editing && (
           <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
             <div>
@@ -264,7 +271,7 @@ export default function AddExpense() {
         )}
 
         <div className="grid grid-cols-[1fr_auto] gap-2">
-          <Field label="Amount">
+          <Field label="Amount" error={show(errors.amount)}>
             <Input
               inputMode="decimal"
               value={amount}
@@ -288,11 +295,11 @@ export default function AddExpense() {
           </Field>
         </div>
 
-        <Field label="Merchant">
+        <Field label="Merchant" error={show(errors.merchant)}>
           <Input value={merchant} onChange={(e) => setMerchant(e.target.value)} placeholder="Who you paid" />
         </Field>
 
-        <Field label="Reimburse via">
+        <Field label="Reimburse via" error={show(errors.via)}>
           <Input
             value={via}
             onChange={(e) => setVia(e.target.value)}
@@ -300,64 +307,25 @@ export default function AddExpense() {
           />
         </Field>
         {tags.length > 0 && (
-          <div className="-mt-3 flex flex-wrap gap-2">
-            {tags.map((t) => {
-              const on = tagKey(t) === tagKey(via);
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setVia(t)}
-                  aria-pressed={on}
-                  className={cn(
-                    "h-9 rounded-full border px-3 text-sm transition",
-                    on ? "border-accent bg-accent text-bg" : "border-line text-muted hover:text-text",
-                  )}
-                >
-                  {t}
-                </button>
-              );
-            })}
-          </div>
+          <ChipRow label="Recent reimbursers" className="-mt-3">
+            {tags.map((t) => (
+              <Chip key={t} active={tagKey(t) === tagKey(via)} onClick={() => setVia(t)}>
+                {t}
+              </Chip>
+            ))}
+          </ChipRow>
         )}
 
-        <Field label="Date" group>
-          <div className="flex gap-2">
-            {[
-              { label: "Today", value: today },
-              { label: "Yesterday", value: addDays(today, -1) },
-            ].map((d) => (
-              <button
-                key={d.label}
-                type="button"
-                onClick={() => setDate(d.value)}
-                className={cn(
-                  "h-12 shrink-0 rounded-xl border px-3 text-sm font-medium transition",
-                  date === d.value ? "border-accent bg-accent text-bg" : "border-line text-muted",
-                )}
-              >
-                {d.label}
-              </button>
-            ))}
-            <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
-          </div>
+        <Field label="Date" as="div">
+          <DateChips value={date} onChange={setDate} max={today} />
         </Field>
 
-        <Field label="Category" group>
+        <Field label="Category" as="div" hint="Optional — tap again to clear.">
           <div className="flex flex-wrap gap-2">
             {EXPENSE_CATEGORIES.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setCategory((cur) => (cur === c ? null : c))}
-                aria-pressed={category === c}
-                className={cn(
-                  "h-9 rounded-full border px-3 text-sm transition",
-                  category === c ? "border-accent bg-accent text-bg" : "border-line text-muted hover:text-text",
-                )}
-              >
+              <Chip key={c} active={category === c} onClick={() => setCategory((cur) => (cur === c ? null : c))}>
                 {c}
-              </button>
+              </Chip>
             ))}
           </div>
         </Field>
@@ -373,10 +341,10 @@ export default function AddExpense() {
         </Field>
 
         <div className="space-y-2">
-          <span className="flex items-center justify-between text-xs uppercase tracking-wide text-muted">
+          <span className="flex items-center justify-between text-sm font-medium">
             Receipts
             {uploading && (
-              <span className="flex items-center gap-1 normal-case">
+              <span className="flex items-center gap-1 font-normal text-muted">
                 <Loader2 className="h-3 w-3 animate-spin" /> Uploading…
               </span>
             )}
@@ -397,7 +365,7 @@ export default function AddExpense() {
                   type="button"
                   onClick={() => dropReceipt(p)}
                   aria-label="Remove receipt"
-                  className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-bg/80 text-text"
+                  className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full bg-bg/80 text-text"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -414,7 +382,7 @@ export default function AddExpense() {
           </div>
         </div>
 
-        <Field label="Status" group>
+        <Field label="Status" as="div">
           <div className="grid grid-cols-3 gap-2">
             {EXPENSE_STATUSES.map((s) => (
               <button
@@ -438,48 +406,38 @@ export default function AddExpense() {
             {error}
           </div>
         )}
-
-        <div className="space-y-3 pt-2">
-          <Button onClick={save} size="lg" className="w-full" disabled={!valid || saving || uploading}>
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Save expense"}
-              </>
-            )}
-          </Button>
-          {editing && (
-            <Button variant="ghost" size="lg" className="w-full text-warn" onClick={remove} disabled={saving}>
-              <Trash2 className="mr-2 h-5 w-5" /> Delete
-            </Button>
-          )}
-        </div>
       </div>
+
+      <StickyActions
+        summary={
+          parsedAmount !== null || via.trim() ? (
+            <>
+              <span className="truncate">{via.trim() ? `Reimbursed by ${via.trim()}` : "Who pays you back?"}</span>
+              {parsedAmount !== null && (
+                <span className="shrink-0 font-semibold tabular-nums text-text">{formatMoney(parsedAmount, currency)}</span>
+              )}
+            </>
+          ) : undefined
+        }
+      >
+        {editing && (
+          <Button variant="secondary" size="lg" className="text-warn" onClick={remove} disabled={saving} aria-label="Delete expense">
+            <Trash2 className="h-5 w-5" />
+          </Button>
+        )}
+        <Button onClick={save} size="lg" className="flex-1" disabled={saving || uploading}>
+          {saving ? (
+            "Saving…"
+          ) : uploading ? (
+            "Uploading receipt…"
+          ) : (
+            <>
+              <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Save expense"}
+            </>
+          )}
+        </Button>
+      </StickyActions>
     </div>
   );
 }
 
-// `group` renders a div: a <label> forwards taps on its blank space to its
-// first control, which would pick the first chip of a button group.
-function Field({
-  label,
-  group,
-  children,
-}: {
-  label: string;
-  group?: boolean;
-  children: React.ReactNode;
-}) {
-  const body = (
-    <>
-      <span className="block text-xs uppercase tracking-wide text-muted">{label}</span>
-      {children}
-    </>
-  );
-  return group ? (
-    <div className="space-y-2">{body}</div>
-  ) : (
-    <label className="block space-y-2">{body}</label>
-  );
-}

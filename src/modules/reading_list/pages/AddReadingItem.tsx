@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Check, ChevronLeft, Loader2, Trash2 } from "lucide-react";
+import { Check, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StickyActions } from "@/components/ui/StickyActions";
+import { Field } from "@/components/ui/Field";
 import { useAuth } from "@/lib/auth";
 import { syncEngine } from "@/lib/sync";
 import { useReadingItem } from "../hooks";
@@ -65,10 +68,20 @@ export default function AddReadingItem() {
     return () => clearTimeout(handle);
   }, [url, title, token]);
 
-  const valid = url.trim().length > 0 && title.trim().length > 0;
+  const errors = {
+    url: url.trim() ? null : "Paste the link to the article or podcast.",
+    title: title.trim() ? null : "Give it a title so you'll recognise it later.",
+  };
+  const valid = !errors.url && !errors.title;
+  const [attempted, setAttempted] = useState(false);
+  const show = (e: string | null) => (attempted ? e : null);
 
   async function save() {
-    if (!valid || saving) return;
+    if (saving) return;
+    if (!valid) {
+      setAttempted(true);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -106,20 +119,11 @@ export default function AddReadingItem() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={() => navigate("/reading")}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <span className="font-medium text-text">{editing ? "Edit" : "Save to read"}</span>
-      </div>
+    <div className="pb-40">
+      <PageHeader back="/reading" title={editing ? "Edit" : "Save to read"} />
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-4">
-        <Field label="URL">
+      <div className="space-y-5 px-4 pt-2">
+        <Field label="URL" error={show(errors.url)}>
           <Input
             type="url"
             inputMode="url"
@@ -134,10 +138,11 @@ export default function AddReadingItem() {
 
         <Field
           label="Title"
+          error={show(errors.title)}
           hint={
             fetchingTitle ? (
-              <span className="flex items-center gap-1 text-muted">
-                <Loader2 className="h-3 w-3 animate-spin" /> Fetching…
+              <span className="flex items-center gap-1">
+                <Loader2 className="h-3 w-3 animate-spin" /> Fetching the page title…
               </span>
             ) : null
           }
@@ -164,50 +169,25 @@ export default function AddReadingItem() {
             {error}
           </div>
         )}
-
-        <div className="space-y-3 pt-2">
-          <Button onClick={save} size="lg" className="w-full" disabled={!valid || saving}>
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Save"}
-              </>
-            )}
-          </Button>
-          {editing && (
-            <Button
-              variant="ghost"
-              size="lg"
-              className="w-full text-warn"
-              onClick={remove}
-              disabled={saving}
-            >
-              <Trash2 className="mr-2 h-5 w-5" /> Delete
-            </Button>
-          )}
-        </div>
       </div>
+
+      <StickyActions>
+        {editing && (
+          <Button variant="secondary" size="lg" className="text-warn" onClick={remove} disabled={saving} aria-label="Delete item">
+            <Trash2 className="h-5 w-5" />
+          </Button>
+        )}
+        <Button onClick={save} size="lg" className="flex-1" disabled={saving}>
+          {saving ? (
+            "Saving…"
+          ) : (
+            <>
+              <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Save"}
+            </>
+          )}
+        </Button>
+      </StickyActions>
     </div>
   );
 }
 
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block space-y-2">
-      <span className="flex items-center justify-between text-xs uppercase tracking-wide text-muted">
-        {label}
-        {hint}
-      </span>
-      {children}
-    </label>
-  );
-}

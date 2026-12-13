@@ -9,25 +9,27 @@ interface PageHeaderProps {
   actions?: ReactNode;
   // A path, or true for history back.
   back?: string | boolean;
+  // Overrides `back`'s navigation, e.g. to step back inside a multi-step form.
+  onBack?: () => void;
   className?: string;
 }
 
-export function PageHeader({ title, subtitle, actions, back, className }: PageHeaderProps) {
+export function PageHeader({ title, subtitle, actions, back, onBack, className }: PageHeaderProps) {
   const navigate = useNavigate();
   return (
     <header className={cn("flex items-center gap-2 px-4 pb-2 pt-3", className)}>
-      {back && (
+      {(back || onBack) && (
         <button
           type="button"
           aria-label="Back"
-          onClick={() => (typeof back === "string" ? navigate(back) : navigate(-1))}
+          onClick={() => (onBack ? onBack() : typeof back === "string" ? navigate(back) : navigate(-1))}
           className="-ml-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-text hover:bg-surface2"
         >
           <ChevronLeft className="h-6 w-6" />
         </button>
       )}
       <div className="min-w-0 flex-1">
-        <h1 className={cn("truncate font-bold leading-tight", back ? "text-xl" : "text-[28px]")}>{title}</h1>
+        <h1 className={cn("truncate font-bold leading-tight", back || onBack ? "text-xl" : "text-[28px]")}>{title}</h1>
         {subtitle && <p className="truncate text-sm text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
