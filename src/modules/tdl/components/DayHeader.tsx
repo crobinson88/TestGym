@@ -163,7 +163,7 @@ export function DayHeader({
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {snapshot_date === today && <ImportMeetingsButton />}
         {snapshot_date === today && <EmailReviewButton snapshot_date={snapshot_date} />}
-        <PhotoTasksButton snapshot_date={snapshot_date} />
+        <PhotoTasksButton snapshot_date={snapshot_date} items={items} />
         <CalendarSyncButton snapshot_date={snapshot_date} items={items} categories={categories} />
         <RollForwardButton toDate={snapshot_date} />
         <TriageButton snapshot_date={snapshot_date} items={items} />

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { SectionConfig } from "./sections";
 import {
+  acceptGuesses,
   describePhotoReview,
+  photoMinutesLabel,
+  photoPlanCandidates,
+  takenPhotoRanks,
   isIsoDate,
   normaliseDrafts,
   photoTaskNotes,
@@ -21,9 +25,10 @@ function draft(over: Partial<PhotoTaskDraft> = {}): PhotoTaskDraft {
     source: "call kyp re glazing",
     title: "Call Kyp about the glazing spec",
     notes: "",
-    estimate: "",
+    estimate: "30",
     dueDate: "",
     quadrant: "schedule",
+    rank: null,
     section: "follow_ups",
     crossedOut: false,
     ...over,
@@ -64,6 +69,7 @@ describe("normaliseDrafts", () => {
       estimate: "30",
       dueDate: "2026-12-04",
       quadrant: "do_first",
+      rank: null,
       section: "tgm_tasks",
       crossedOut: false,
     });
@@ -114,7 +120,7 @@ describe("photoTaskNotes", () => {
 });
 
 describe("validatePhotoDraft", () => {
-  it("builds the create input, dropping fields the category doesn't show", () => {
+  it("builds the create input, keeping minutes but dropping a due date the category doesn't show", () => {
     const v = validatePhotoDraft(draft({ estimate: "30", dueDate: "2026-12-04" }), CATS, "2026-12-01");
     expect(v).toEqual({
       ok: true,
@@ -125,19 +131,29 @@ describe("validatePhotoDraft", () => {
         title: "Call Kyp about the glazing spec",
         notes: "From photo: “call kyp re glazing”",
         eisenhower_quadrant: "schedule",
-        time_estimate_min: null,
+        time_estimate_min: 30,
         due_date: null,
       },
+      rank: null,
     });
   });
 
-  it("keeps minutes and due date where the category has them", () => {
+  it("keeps the due date where the category has one, and the priority slot", () => {
     const v = validatePhotoDraft(
-      draft({ section: "tgm_tasks", estimate: "45", dueDate: "2026-12-04" }),
+      draft({ section: "tgm_tasks", estimate: "45", dueDate: "2026-12-04", rank: 3 }),
       CATS,
       "2026-12-01",
     );
     expect(v.ok && v.input).toMatchObject({ time_estimate_min: 45, due_date: "2026-12-04" });
+    expect(v.ok && v.rank).toBe(3);
+  });
+
+  it("needs minutes on every task, whatever the category, since each gets a block", () => {
+    const v = validatePhotoDraft(draft({ section: "follow_ups", estimate: "" }), CATS, "2026-12-01");
+    expect(v).toEqual({
+      ok: false,
+      errors: { title: false, estimate: true, quadrant: false, section: false },
+    });
   });
 
   it("holds a photo task to the composer's rules", () => {
@@ -155,6 +171,58 @@ describe("validatePhotoDraft", () => {
   it("rejects a category that no longer exists", () => {
     const v = validatePhotoDraft(draft({ section: "gone" }), CATS, "2026-12-01");
     expect(v.ok).toBe(false);
+  });
+});
+
+describe("takenPhotoRanks", () => {
+  it("joins the day's ranks with those claimed earlier in the review", () => {
+    const taken = takenPhotoRanks(new Set([1, 4]), [
+      { draft: draft({ rank: 2 }), action: "add" },
+      { draft: draft({ rank: 7 }), action: "skip" },
+      { draft: draft({ rank: null }), action: "add" },
+    ]);
+    expect([...taken].sort((a, b) => a - b)).toEqual([1, 2, 4]);
+  });
+});
+
+describe("acceptGuesses", () => {
+  it("adds every live draft that passes and queues the rest to be asked", () => {
+    const ready = draft({ key: "a" });
+    const noTime = draft({ key: "b", estimate: "" });
+    const crossed = draft({ key: "c", crossedOut: true });
+    const ready2 = draft({ key: "d", quadrant: "do_first" });
+    const out = acceptGuesses([ready, noTime, crossed, ready2], CATS, "2026-12-01");
+    expect(out.rulings.map((r) => [r.draft.key, r.action])).toEqual([
+      ["a", "add"],
+      ["d", "add"],
+    ]);
+    expect(out.queue.map((d) => d.key)).toEqual(["a", "d", "b", "c"]);
+  });
+});
+
+describe("photoPlanCandidates", () => {
+  it("orders ranked first, then by quadrant, page order breaking ties", () => {
+    const rulings = [
+      { draft: draft({ key: "sched1", title: "Sched one", quadrant: "schedule" }), action: "add" as const },
+      { draft: draft({ key: "skip", quadrant: "do_first" }), action: "skip" as const },
+      { draft: draft({ key: "elim", title: "Elim", quadrant: "eliminate" }), action: "add" as const },
+      { draft: draft({ key: "df", title: "Urgent", quadrant: "do_first", estimate: "15" }), action: "add" as const },
+      { draft: draft({ key: "p2", title: "Big one", quadrant: "schedule", rank: 2 }), action: "add" as const },
+      { draft: draft({ key: "sched2", title: "Sched two", quadrant: "schedule" }), action: "add" as const },
+    ];
+    const out = photoPlanCandidates(rulings, CATS, "2026-12-01");
+    expect(out.map((c) => c.id)).toEqual(["p2", "df", "sched1", "sched2", "elim"]);
+    expect(out[0]).toMatchObject({ title: "P2 · Big one", source: "priorities", sourceLabel: "Priority" });
+    expect(out[1]).toMatchObject({ source: "do_first", sourceLabel: "Do First", timeEstimateMin: 15 });
+    expect(out[2]).toMatchObject({ source: "category", sourceLabel: "Follow Ups · Schedule" });
+  });
+});
+
+describe("photoMinutesLabel", () => {
+  it("reads as hours and minutes", () => {
+    expect(photoMinutesLabel(15)).toBe("15m");
+    expect(photoMinutesLabel(60)).toBe("1h");
+    expect(photoMinutesLabel(90)).toBe("1h 30m");
   });
 });
 
