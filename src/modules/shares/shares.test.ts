@@ -4,7 +4,7 @@ import type { GymDB, LocalShareTrade } from "@/lib/db";
 import { createMutations } from "@/lib/sync/mutations";
 import { createOutbox } from "@/lib/sync/outbox";
 import { makeMockClient, newTestDb } from "@/lib/sync/test-helpers";
-import { computePositions, impliedCagr } from "./types";
+import { computePositions, formatMoney, impliedCagr } from "./types";
 
 let db: GymDB;
 afterEach(async () => {
@@ -282,5 +282,13 @@ describe("computePositions", () => {
       makeLocalTrade({ ticker: "TSLA", side: "buy", quantity: 2, price: 200 }),
     ]);
     expect(positions.map((p) => p.ticker).sort()).toEqual(["AAPL", "TSLA"]);
+  });
+});
+
+describe("formatMoney", () => {
+  it("leads with the minus sign, never inside the symbol", () => {
+    expect(formatMoney(-2575, "USD")).toBe("−$2,575.00");
+    expect(formatMoney(-3840, "AUD")).toBe("−A$3,840.00");
+    expect(formatMoney(1075, "USD")).toBe("$1,075.00");
   });
 });
