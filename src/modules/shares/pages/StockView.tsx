@@ -1,6 +1,7 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowDownRight, ArrowUpRight, Check, ChevronLeft, PiggyBank, Table2 } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowDownRight, ArrowUpRight, Check, PiggyBank, Table2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { syncEngine } from "@/lib/sync";
@@ -17,7 +18,6 @@ import { StockModels } from "../components/StockModels";
 export default function StockView() {
   const { ticker: rawTicker } = useParams();
   const ticker = (rawTicker ?? "").toUpperCase();
-  const navigate = useNavigate();
   const stock = useStockByTicker(ticker);
   const trades = useTradesForTicker(ticker);
 
@@ -61,16 +61,7 @@ export default function StockView() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={() => navigate("/shares")}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <span className="text-lg font-bold">{ticker}</span>
-      </div>
+      <PageHeader title={ticker} subtitle={name || undefined} back="/shares" className="border-b border-line" />
 
       <div className="flex-1 space-y-5 overflow-y-auto p-4 pb-24">
         <label className="block space-y-2">

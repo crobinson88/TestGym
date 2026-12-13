@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SharesTabs } from "../components/SharesTabs";
 import { useNavigate } from "react-router-dom";
-import { BarChart3, ChevronLeft, LineChart, Pencil, Plus, Sparkles } from "lucide-react";
+import { BarChart3, LineChart, Pencil, Plus, Sparkles } from "lucide-react";
 import { cn, relativeDay } from "@/lib/utils";
 import { useMarketNotes } from "../hooks";
 import { MARKET_INDICES, indexLabel, sortIndices } from "../markets";
@@ -21,25 +24,17 @@ export default function MarketsView() {
   const shown = filter ? notes.filter((n) => n.indices.includes(filter)) : notes;
 
   return (
-    <div className="space-y-5 p-4 pb-24">
-      <header className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => navigate("/shares")}
-            className="-ml-2 flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-            aria-label="Back to Shares"
-          >
-            <ChevronLeft className="h-6 w-6" />
-          </button>
-          <h1 className="text-2xl font-bold">Markets</h1>
-        </div>
-        <button
-          onClick={() => navigate("/shares/markets/add")}
-          className="flex h-11 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-semibold text-bg transition active:scale-[0.98]"
-        >
-          <Plus className="h-5 w-5" /> Add
-        </button>
-      </header>
+    <div className="pb-24">
+      <PageHeader
+        title="Shares"
+        actions={
+          <Button size="sm" onClick={() => navigate("/shares/markets/add")}>
+            <Plus className="mr-1 h-4 w-4" /> Add note
+          </Button>
+        }
+      />
+      <div className="space-y-5 px-4">
+      <SharesTabs value="markets" />
 
       <div className="flex flex-wrap gap-2">
         <FilterChip active={filter === null} onClick={() => setFilter(null)}>
@@ -79,6 +74,7 @@ export default function MarketsView() {
       {researching && (
         <MarketResearchDialog note={researching} onClose={() => setResearching(null)} />
       )}
+      </div>
     </div>
   );
 }
