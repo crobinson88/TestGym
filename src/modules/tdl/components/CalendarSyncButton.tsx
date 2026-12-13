@@ -63,6 +63,7 @@ import {
 import { DurationFilter } from "./DurationFilter";
 import { DayTimeline } from "./DayTimeline";
 import { createCalendarEvents, fetchCalendarBusy } from "../calendarApi";
+import type { RenderTrigger } from "./toolTrigger";
 
 // Quick block lengths offered next to the stepper.
 const DURATION_PRESETS = [15, 30, 45, 60, 90];
@@ -71,7 +72,9 @@ export function CalendarSyncButton({
   snapshot_date,
   items,
   categories,
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   snapshot_date: string;
   items: LocalTdlItem[];
   categories: SectionConfig[];
@@ -466,7 +469,10 @@ export function CalendarSyncButton({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        {renderTrigger ? (
+          renderTrigger({ onClick: openModal, label: "Add to calendar", count: candidates.length, disabled: !session || candidates.length === 0 })
+        ) : (
+          <Button
           onClick={openModal}
           disabled={!session || candidates.length === 0}
           variant="secondary"
@@ -480,6 +486,7 @@ export function CalendarSyncButton({
           <CalendarPlus className="mr-1 h-4 w-4" />
           Add Calendar
         </Button>
+        )}
         {result && !open && (
           <span className="flex items-center gap-2 text-xs text-success">
             {result}

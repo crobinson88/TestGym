@@ -66,6 +66,28 @@ describe("mutations.addSet", () => {
     expect(after?.sync_status).toBe("pending");
   });
 
+  it("restoreSet undoes a delete and marks pending", async () => {
+    db = await newTestDb();
+    const cat = makeCategory();
+    const ex = makeExercise(cat.id);
+    await db.categories.put({ ...cat, sync_status: "synced" });
+    await db.exercises.put({ ...ex, sync_status: "synced" });
+
+    let ts = "2026-12-01T10:00:00.000Z";
+    const m = createMutations({ db, now: () => ts });
+    const set = await m.addSet({ exercise_id: ex.id, category_id: cat.id, weight: 100, reps: 5 });
+    ts = "2026-12-01T10:01:00.000Z";
+    await m.deleteSet(set.id);
+    await db.sets.update(set.id, { sync_status: "synced" });
+    ts = "2026-12-01T10:02:00.000Z";
+    await m.restoreSet(set.id);
+
+    const after = await db.sets.get(set.id);
+    expect(after?.deleted_at).toBeNull();
+    expect(after?.updated_at).toBe("2026-12-01T10:02:00.000Z");
+    expect(after?.sync_status).toBe("pending");
+  });
+
   it("setExerciseActive toggles is_archived and marks pending", async () => {
     db = await newTestDb();
     const cat = makeCategory();

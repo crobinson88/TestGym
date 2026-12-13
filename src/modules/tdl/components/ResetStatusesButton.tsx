@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { resetDayStatuses } from "../repo";
 import { isResettable } from "../snooze";
 import type { LocalTdlItem } from "../types";
+import type { RenderTrigger } from "./toolTrigger";
 
 type Stage = "idle" | "confirm1" | "confirm2";
 
@@ -12,7 +13,9 @@ type Stage = "idle" | "confirm1" | "confirm2";
 export function ResetStatusesButton({
   snapshot_date,
   items,
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   snapshot_date: string;
   items: LocalTdlItem[];
 }) {
@@ -40,7 +43,18 @@ export function ResetStatusesButton({
   if (stage === "idle") {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        {renderTrigger ? (
+          renderTrigger({
+            onClick: () => {
+              setMessage(null);
+              setStage("confirm1");
+            },
+            label: "Reset all to Open",
+            count,
+            disabled: count === 0,
+          })
+        ) : (
+          <Button
           onClick={() => {
             setMessage(null);
             setStage("confirm1");
@@ -52,6 +66,7 @@ export function ResetStatusesButton({
           <RotateCcw className="mr-1 h-4 w-4" />
           Reset all to Open
         </Button>
+        )}
         {message && <span className="text-xs text-success">{message}</span>}
       </div>
     );

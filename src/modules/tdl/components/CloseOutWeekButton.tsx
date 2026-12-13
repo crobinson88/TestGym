@@ -13,12 +13,13 @@ import {
   weekRangeLabel,
 } from "../completed";
 import { logSweep, useSweepCandidates } from "../completions";
+import type { RenderTrigger } from "./toolTrigger";
 
 // Closes out the week: offers every task marked done inside it that isn't on the
 // Completed list yet. Like the snooze and roll-forward suggestions it only ever
 // proposes — every row is ticked in the modal before anything is written, so the
 // sweep can be edited down to one task or dropped entirely.
-export function CloseOutWeekButton({ snapshot_date }: { snapshot_date: string }) {
+export function CloseOutWeekButton({ snapshot_date, renderTrigger }: { snapshot_date: string; renderTrigger?: RenderTrigger }) {
   const categories = useCategories();
   const candidates = useSweepCandidates(snapshot_date);
   const [open, setOpen] = useState(false);
@@ -68,7 +69,9 @@ export function CloseOutWeekButton({ snapshot_date }: { snapshot_date: string })
 
   return (
     <>
-      {pending.length > 0 && (
+      {renderTrigger
+        ? renderTrigger({ onClick: () => setOpen(true), label: "Close out week", count: pending.length, disabled: pending.length === 0 })
+        : pending.length > 0 && (
         <Button
           size="sm"
           variant="ghost"

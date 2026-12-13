@@ -45,6 +45,7 @@ import {
 } from "../photoTasks";
 import { readTodoPhoto } from "../photoTasksApi";
 import { PhotoPlanStep } from "./PhotoPlanStep";
+import type { RenderTrigger } from "./toolTrigger";
 
 type Stage = "pick" | "reading" | "found" | "review" | "plan" | "done";
 
@@ -119,7 +120,9 @@ function GuessMark() {
 export function PhotoTasksButton({
   snapshot_date,
   items = [],
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   snapshot_date: string;
   items?: LocalTdlItem[];
 }) {
@@ -383,10 +386,14 @@ export function PhotoTasksButton({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" size="sm" onClick={start} disabled={!session}>
+        {renderTrigger ? (
+          renderTrigger({ onClick: start, label: "Tasks from photo", disabled: !session })
+        ) : (
+          <Button variant="secondary" size="sm" onClick={start} disabled={!session}>
           <Camera className="mr-1 h-4 w-4" />
           Tasks from photo
         </Button>
+        )}
         {note && (
           <span className={note.startsWith("Closed") ? "text-xs text-warn" : "text-xs text-success"}>
             {note}

@@ -27,7 +27,11 @@ export function Sheet({ open, onClose, title, subtitle, children, footer, classN
     const prevFocus = document.activeElement as HTMLElement | null;
     panelRef.current?.focus();
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") closeRef.current();
+      if (e.key !== "Escape") return;
+      // A dialog opened from inside the sheet (a tool's modal) owns Esc.
+      const dialogs = document.querySelectorAll('[aria-modal="true"]');
+      if (dialogs.length > 0 && dialogs[dialogs.length - 1] !== panelRef.current) return;
+      closeRef.current();
     }
     document.addEventListener("keydown", onKey);
     return () => {

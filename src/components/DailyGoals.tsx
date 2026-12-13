@@ -5,12 +5,12 @@ import { TargetPies, useDayCompletion } from "@/modules/tdl";
 // The to-do day's target pies (Action Items / Priority / Did Anyway) plus the
 // hours worked that day, shared by the Today and Stats screens so the same
 // goals show up outside the to-do board.
-export function DailyGoals({ date }: { date: string }) {
+export function DailyGoals({ date, bare = false }: { date: string; bare?: boolean }) {
   const completion = useDayCompletion(date);
   const workHours = useWorkHoursOnDate(date);
 
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
+    <div className={bare ? "" : "rounded-2xl border border-line bg-surface p-4"}>
       <div className="flex items-baseline justify-between gap-2">
         <div className="text-xs uppercase tracking-wide text-muted">To-do goals</div>
         <div className="text-right">

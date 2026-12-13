@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/lib/auth";
+import type { RenderTrigger } from "./toolTrigger";
 
 type TriggerResult = { meetingIds: string[]; basePosition: number };
 type ProcessResult = { added: number; ok: boolean; error?: string };
@@ -18,7 +19,7 @@ async function readJson<T>(res: Response): Promise<{ parsed: T | null; text: str
   }
 }
 
-export function ImportMeetingsButton() {
+export function ImportMeetingsButton({ renderTrigger }: { renderTrigger?: RenderTrigger } = {}) {
   const { session } = useAuth();
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -109,10 +110,14 @@ export function ImportMeetingsButton() {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button onClick={go} disabled={running || !session} variant="secondary" size="sm">
+      {renderTrigger ? (
+          renderTrigger({ onClick: go, label, disabled: running || !session, busy: running })
+        ) : (
+          <Button onClick={go} disabled={running || !session} variant="secondary" size="sm">
         <Download className="mr-1 h-4 w-4" />
         {label}
       </Button>
+        )}
       {message && <span className="text-xs text-success">{message}</span>}
       {error && <span className="text-xs text-danger">{error}</span>}
     </div>

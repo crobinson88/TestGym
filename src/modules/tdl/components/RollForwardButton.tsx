@@ -14,6 +14,7 @@ import {
   type RollForwardDuplicate,
   type RollForwardPlan,
 } from "../rollForward";
+import type { RenderTrigger } from "./toolTrigger";
 
 // How many recent days with tasks to offer as one-tap sources.
 const QUICK_PICK_LIMIT = 5;
@@ -29,7 +30,9 @@ export function RollForwardButton({
   defaultFrom,
   variant = "secondary",
   className,
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   toDate: string;
   defaultFrom?: string;
   variant?: "primary" | "secondary";
@@ -141,10 +144,14 @@ export function RollForwardButton({
   return (
     <>
       <div className={className}>
-        <Button variant={variant} size="sm" onClick={openModal}>
+        {renderTrigger ? (
+          renderTrigger({ onClick: openModal, label: "Roll forward" })
+        ) : (
+          <Button variant={variant} size="sm" onClick={openModal}>
           <ArrowRight className="mr-1 h-4 w-4" />
           Roll forward
         </Button>
+        )}
         {note && <span className="ml-2 text-xs text-success">{note}</span>}
       </div>
 

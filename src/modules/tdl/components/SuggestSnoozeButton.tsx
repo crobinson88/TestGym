@@ -9,6 +9,7 @@ import { snoozeItems } from "../repo";
 import { horizonWake, suggestSnoozes, type SnoozeSuggestion } from "../snoozeSuggest";
 import type { LocalTdlItem } from "../types";
 import { StatusPill } from "./StatusPill";
+import type { RenderTrigger } from "./toolTrigger";
 
 // One-tap horizons for "wake everything ticked at the same time".
 const HORIZONS: { label: string; days: number }[] = [
@@ -30,7 +31,9 @@ function reasonText(s: SnoozeSuggestion): string {
 export function SuggestSnoozeButton({
   snapshot_date,
   items,
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   snapshot_date: string;
   items: LocalTdlItem[];
 }) {
@@ -112,10 +115,14 @@ export function SuggestSnoozeButton({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" size="sm" onClick={openModal} disabled={count === 0}>
+        {renderTrigger ? (
+          renderTrigger({ onClick: openModal, label: "Suggest snoozes", count, disabled: count === 0 })
+        ) : (
+          <Button variant="secondary" size="sm" onClick={openModal} disabled={count === 0}>
           <MoonStar className="mr-1 h-4 w-4" />
           {count === 0 ? "Nothing to snooze" : `Suggest snoozes · ${count}`}
         </Button>
+        )}
         {note && <span className="text-xs text-success">{note}</span>}
       </div>
 

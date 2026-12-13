@@ -52,6 +52,7 @@ import {
   type ReviewCursors,
   type ReviewFetch,
 } from "../emailReviewApi";
+import type { RenderTrigger } from "./toolTrigger";
 
 // Start loading the next page once the user is this close to the end of the
 // queue, so a pass never stalls on a fetch at a few hundred mails a day.
@@ -95,7 +96,9 @@ function receivedText(iso: string | null): string | null {
 // through leaves the inbox exactly as it was.
 export function EmailReviewButton({
   snapshot_date,
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   snapshot_date: string;
 }) {
   const { session } = useAuth();
@@ -358,7 +361,10 @@ export function EmailReviewButton({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        {renderTrigger ? (
+          renderTrigger({ onClick: () => void run(), label: loading ? "Reading inbox…" : label, disabled: !session || loading, busy: loading })
+        ) : (
+          <Button
           variant="secondary"
           size="sm"
           onClick={() => void run()}
@@ -371,6 +377,7 @@ export function EmailReviewButton({
           )}
           {loading ? "Reading inbox…" : label}
         </Button>
+        )}
         {saved && (
           <span
             className={

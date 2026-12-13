@@ -375,6 +375,21 @@ export function createMutations({ db, now = nowIso, onChange }: MutationDeps) {
     notify();
   }
 
+  async function restoreSet(id: string): Promise<void> {
+    const existing = await db.sets.get(id);
+    if (!existing || !existing.deleted_at) return;
+    const updated: LocalSet = {
+      ...existing,
+      deleted_at: null,
+      updated_at: now(),
+      sync_status: "pending",
+      sync_attempts: 0,
+      sync_last_error: null,
+    };
+    await db.sets.put(updated);
+    notify();
+  }
+
   async function addExercise(input: AddExerciseInput): Promise<LocalExercise> {
     const id = uuid();
     const ts = now();
@@ -1373,6 +1388,7 @@ export function createMutations({ db, now = nowIso, onChange }: MutationDeps) {
     addSet,
     updateSet,
     deleteSet,
+    restoreSet,
     addExercise,
     setExerciseActive,
     renameExercise,
