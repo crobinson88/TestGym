@@ -11,6 +11,8 @@ export interface SyncDeps {
   db: GymDB;
   log?: Logger;
   now?: () => string;
+  // Backoff before each retry of a failed pull; the last value repeats.
+  pullRetryMs?: readonly number[];
 }
 
 export type SyncTable =
