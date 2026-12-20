@@ -23,7 +23,7 @@ export function PwaUpdate() {
   if (!needRefresh && !offlineReady) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-24 z-20 flex justify-center px-4">
+    <div className="fixed inset-x-0 bottom-28 z-40 flex justify-center px-4 lg:bottom-6 lg:left-60">
       {needRefresh && (
         <div className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 shadow-xl">
           <span className="text-sm">New version available.</span>

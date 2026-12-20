@@ -1,5 +1,8 @@
+import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SharesTabs } from "../components/SharesTabs";
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft, Eye, EyeOff, Lightbulb, Pencil, Plus } from "lucide-react";
+import { Eye, EyeOff, Lightbulb, Pencil, Plus } from "lucide-react";
 import { cn, relativeDay } from "@/lib/utils";
 import { syncEngine } from "@/lib/sync";
 import { useTips } from "../hooks";
@@ -17,25 +20,17 @@ export default function TipsView() {
   const dismissed = tips.filter((t) => t.status === "dismissed");
 
   return (
-    <div className="space-y-6 p-4 pb-24">
-      <header className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => navigate("/shares")}
-            className="-ml-2 flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-            aria-label="Back to Shares"
-          >
-            <ChevronLeft className="h-6 w-6" />
-          </button>
-          <h1 className="text-2xl font-bold">Tip list</h1>
-        </div>
-        <button
-          onClick={() => navigate("/shares/tips/add")}
-          className="flex h-11 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-semibold text-bg transition active:scale-[0.98]"
-        >
-          <Plus className="h-5 w-5" /> Add
-        </button>
-      </header>
+    <div className="pb-24">
+      <PageHeader
+        title="Shares"
+        actions={
+          <Button size="sm" onClick={() => navigate("/shares/tips/add")}>
+            <Plus className="mr-1 h-4 w-4" /> Add tip
+          </Button>
+        }
+      />
+      <div className="space-y-6 px-4">
+      <SharesTabs value="tips" />
 
       {tips.length === 0 && (
         <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center text-muted">
@@ -59,6 +54,7 @@ export default function TipsView() {
           ))}
         </Section>
       )}
+      </div>
     </div>
   );
 }

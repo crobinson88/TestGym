@@ -159,10 +159,14 @@ export function makeMockClient(opts: { onUpsert?: () => { error: { message: stri
           const r = opts.onUpsert?.() ?? { error: null };
           return r;
         },
-        select: () => ({
-          gt: () => ({ order: () => ({ range: async () => ({ data: [], error: null }) }) }),
-          order: () => ({ range: async () => ({ data: [], error: null }) }),
-        }),
+        select: () => {
+          const q = {
+            gt: () => q,
+            order: () => q,
+            range: async () => ({ data: [], error: null }),
+          };
+          return q;
+        },
       };
     },
     channel: () => ({

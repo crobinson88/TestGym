@@ -56,6 +56,7 @@ import {
 import type { LocalTdlItem, TdlItemRow, TdlStatus } from "../types";
 import { PriorityShortlistStep } from "./PriorityShortlistStep";
 import { STATUS_CLASSES, StatusPill } from "./StatusPill";
+import type { RenderTrigger } from "./toolTrigger";
 
 function staleText(card: StatusCard): string {
   if (card.stale === 0) return "Worked today";
@@ -94,7 +95,9 @@ function snapshotOf(item: LocalTdlItem): StatusDecision["before"] {
 export function StatusPassButton({
   snapshot_date,
   items,
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   snapshot_date: string;
   items: LocalTdlItem[];
 }) {
@@ -339,7 +342,10 @@ export function StatusPassButton({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        {renderTrigger ? (
+          renderTrigger({ onClick: openModal, label: "Status pass", count, disabled: count === 0 })
+        ) : (
+          <Button
           variant="secondary"
           size="sm"
           onClick={openModal}
@@ -348,6 +354,7 @@ export function StatusPassButton({
           <SlidersHorizontal className="mr-1 h-4 w-4" />
           {count === 0 ? "Nothing to update" : `Statuses · ${count}`}
         </Button>
+        )}
         {note && <span className="text-xs text-success">{note}</span>}
       </div>
 

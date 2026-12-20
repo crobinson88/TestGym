@@ -3,7 +3,6 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Camera,
   Check,
-  ChevronLeft,
   ImagePlus,
   Library,
   Loader2,
@@ -14,7 +13,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { addDays, cn, prettyDate, todayIsoDate } from "@/lib/utils";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StickyActions } from "@/components/ui/StickyActions";
+import { Field } from "@/components/ui/Field";
+import { DateChips } from "@/components/ui/DayNav";
+import { cn, todayIsoDate } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
 import { syncEngine } from "@/lib/sync";
 import { useFoodEntries, useFoodEntry } from "../hooks";
@@ -31,7 +34,8 @@ import { estimateFoodPhoto, estimateFoodText } from "../photo";
 type AddMode = "ai" | "library";
 const ADD_MODE_KEY = "food:addMode";
 
-function loadAddMode(): AddMode {
+function loadAddMode(param: string | null): AddMode {
+  if (param === "ai" || param === "library") return param;
   try {
     return localStorage.getItem(ADD_MODE_KEY) === "library" ? "library" : "ai";
   } catch {
@@ -67,7 +71,7 @@ export default function AddFoodEntry() {
   const [libraryPrompt, setLibraryPrompt] = useState(false);
   const [description, setDescription] = useState("");
   const [librarySearch, setLibrarySearch] = useState("");
-  const [addMode, setAddModeState] = useState<AddMode>(loadAddMode);
+  const [addMode, setAddModeState] = useState<AddMode>(() => loadAddMode(params.get("mode")));
   const cameraRef = useRef<HTMLInputElement | null>(null);
   const libraryRef = useRef<HTMLInputElement | null>(null);
 
@@ -196,8 +200,22 @@ export default function AddFoodEntry() {
     Number.isFinite(proteinNum) &&
     proteinNum >= 0;
 
+  const errors = {
+    name: name.trim() ? null : "What did you eat? Describe it above or type a name.",
+    calories:
+      calories.trim() && Number.isFinite(caloriesNum) && caloriesNum >= 0 ? null : "Enter the calories (0 or more).",
+    protein:
+      protein.trim() && Number.isFinite(proteinNum) && proteinNum >= 0 ? null : "Enter the protein in grams.",
+  };
+  const [attempted, setAttempted] = useState(false);
+  const show = (e: string | null) => (attempted ? e : null);
+
   function onLogIt() {
-    if (!valid || saving) return;
+    if (saving) return;
+    if (!valid) {
+      setAttempted(true);
+      return;
+    }
     if (!editing && aiEstimated) setLibraryPrompt(true);
     else void save();
   }
@@ -247,19 +265,13 @@ export default function AddFoodEntry() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={() => navigate(foodDayPath(existing?.entry_date ?? startDay, today))}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <span className="font-medium text-text">{editing ? "Edit food" : "Log food"}</span>
-      </div>
+    <div className="pb-44">
+      <PageHeader
+        onBack={() => navigate(foodDayPath(existing?.entry_date ?? startDay, today))}
+        title={editing ? "Edit food" : "Log food"}
+      />
 
-      <div className="flex-1 space-y-5 overflow-y-auto p-4">
+      <div className="space-y-5 px-4 pt-2">
         <input
           ref={cameraRef}
           type="file"
@@ -282,36 +294,15 @@ export default function AddFoodEntry() {
           </div>
         )}
 
-        <DateField value={date} today={today} onChange={setDate} />
-
-        <div className="space-y-3">
-          <Button onClick={onLogIt} size="lg" className="w-full" disabled={!valid || saving}>
-            {saving ? (
-              "Saving…"
-            ) : (
-              <>
-                <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Log it"}
-              </>
-            )}
-          </Button>
-          {editing && (
-            <Button
-              variant="ghost"
-              size="lg"
-              className="w-full text-warn"
-              onClick={remove}
-              disabled={saving}
-            >
-              <Trash2 className="mr-2 h-5 w-5" /> Delete
-            </Button>
-          )}
-        </div>
+        <Field label="Date" as="div">
+          <DateChips value={date} onChange={(d) => setDate(parseDayParam(d, today))} max={today} />
+        </Field>
 
         {!editing && <AddModeToggle value={addMode} onChange={setAddMode} />}
 
         {!editing && addMode === "ai" && (
           <div className="rounded-2xl border border-line bg-surface p-3">
-            <div className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted">
+            <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
               <Sparkles className="h-3.5 w-3.5 text-accent" /> Estimate with AI
             </div>
             <textarea
@@ -358,7 +349,7 @@ export default function AddFoodEntry() {
                 onClick={() => libraryRef.current?.click()}
                 disabled={estimating || estimatingText || !session}
               >
-                <ImagePlus className="mr-2 h-5 w-5" /> Library
+                <ImagePlus className="mr-2 h-5 w-5" /> Choose
               </Button>
             </div>
             {estimateNote && <p className="mt-2 text-xs text-accent">{estimateNote}</p>}
@@ -374,7 +365,7 @@ export default function AddFoodEntry() {
 
         {!editing && addMode === "library" && fullLibrary.length > 0 && (
           <div className="rounded-2xl border border-line bg-surface p-3">
-            <div className="mb-2 flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted">
+            <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
               <Library className="h-3.5 w-3.5 text-accent" /> Library
               <span className="ml-auto normal-case tracking-normal">
                 {query ? `${library.length} of ${fullLibrary.length}` : fullLibrary.length}
@@ -432,7 +423,7 @@ export default function AddFoodEntry() {
           </div>
         )}
 
-        <Field label="Food">
+        <Field label="Food" error={show(errors.name)}>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -441,7 +432,7 @@ export default function AddFoodEntry() {
         </Field>
 
         <div className="grid grid-cols-2 gap-4">
-          <Field label="Calories (kcal)">
+          <Field label="Calories (kcal)" error={show(errors.calories)}>
             <Input
               type="number"
               inputMode="numeric"
@@ -451,7 +442,7 @@ export default function AddFoodEntry() {
               placeholder="0"
             />
           </Field>
-          <Field label="Protein (g)">
+          <Field label="Protein (g)" error={show(errors.protein)}>
             <Input
               type="number"
               inputMode="decimal"
@@ -464,6 +455,34 @@ export default function AddFoodEntry() {
           </Field>
         </div>
       </div>
+
+      <StickyActions
+        summary={
+          calories.trim() || protein.trim() ? (
+            <>
+              <span className="truncate">{name.trim() || "Unnamed food"}</span>
+              <span className="shrink-0 font-semibold tabular-nums text-text">
+                {Number.isFinite(caloriesNum) ? caloriesNum : 0} kcal · {Number.isFinite(proteinNum) ? formatProtein(proteinNum) : 0} g
+              </span>
+            </>
+          ) : undefined
+        }
+      >
+        {editing && (
+          <Button variant="secondary" size="lg" className="text-warn" onClick={remove} disabled={saving} aria-label="Delete food">
+            <Trash2 className="h-5 w-5" />
+          </Button>
+        )}
+        <Button onClick={onLogIt} size="lg" className="flex-1" disabled={saving}>
+          {saving ? (
+            "Saving…"
+          ) : (
+            <>
+              <Check className="mr-2 h-5 w-5" /> {editing ? "Save changes" : "Log it"}
+            </>
+          )}
+        </Button>
+      </StickyActions>
 
       {libraryPrompt && (
         <SaveToLibraryPrompt
@@ -575,57 +594,6 @@ function SaveToLibraryPrompt({
   );
 }
 
-function DateField({
-  value,
-  today,
-  onChange,
-}: {
-  value: string;
-  today: string;
-  onChange: (next: string) => void;
-}) {
-  const yesterday = addDays(today, -1);
-  const chips = [
-    { label: "Today", date: today },
-    { label: "Yesterday", date: yesterday },
-  ];
-  return (
-    <div className="space-y-2">
-      <div className="flex items-baseline justify-between">
-        <span className="text-xs uppercase tracking-wide text-muted">Date</span>
-        {value !== today && value !== yesterday && (
-          <span className="text-xs text-muted">{prettyDate(value)}</span>
-        )}
-      </div>
-      <div className="flex gap-2">
-        {chips.map((c) => (
-          <button
-            key={c.label}
-            type="button"
-            onClick={() => onChange(c.date)}
-            aria-pressed={value === c.date}
-            className={cn(
-              "h-11 shrink-0 rounded-xl border px-3 text-sm transition",
-              value === c.date
-                ? "border-accent bg-accent/15 font-medium text-text"
-                : "border-line text-muted hover:text-text",
-            )}
-          >
-            {c.label}
-          </button>
-        ))}
-        <Input
-          type="date"
-          value={value}
-          max={today}
-          onChange={(e) => onChange(parseDayParam(e.target.value, today))}
-          aria-label="Date"
-          className="min-w-0 flex-1"
-        />
-      </div>
-    </div>
-  );
-}
 
 function AddModeToggle({
   value,
@@ -666,13 +634,4 @@ function AddModeToggle({
 // Protein is stored as numeric — trim a trailing ".0" so whole grams read cleanly.
 function formatProtein(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block space-y-2">
-      <span className="text-xs uppercase tracking-wide text-muted">{label}</span>
-      {children}
-    </label>
-  );
 }

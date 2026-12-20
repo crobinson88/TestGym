@@ -1,7 +1,6 @@
 import { useEffect, useReducer, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  ChevronLeft,
   Check,
   Minus,
   Pencil,
@@ -26,6 +25,7 @@ import {
   useExerciseStats,
 } from "@/lib/hooks";
 import { cn, formatWeight } from "@/lib/utils";
+import { PageHeader } from "@/components/ui/PageHeader";
 import {
   addSetReducer,
   initialAddSetState,
@@ -54,16 +54,7 @@ export function AddSet() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={goBack}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <Breadcrumb state={state} />
-      </div>
+      <AddSetHeader state={state} onBack={goBack} />
 
       <div className="relative flex-1 overflow-y-auto p-4">
         {state.stage === "category" && (
@@ -120,33 +111,14 @@ function FlashToast({ flash }: { flash: Flash }) {
   );
 }
 
-function Breadcrumb({ state }: { state: AddSetState }) {
+function AddSetHeader({ state, onBack }: { state: AddSetState; onBack: () => void }) {
   const categories = useCategories();
   const exercises = useExercises();
-  const cat = state.categoryId
-    ? categories?.find((c) => c.id === state.categoryId)
-    : undefined;
-  const ex = state.exerciseId
-    ? exercises?.find((e) => e.id === state.exerciseId)
-    : undefined;
-  return (
-    <div className="min-w-0 truncate text-sm text-muted">
-      {!cat && <span className="font-medium text-text">Pick a category</span>}
-      {cat && !ex && (
-        <span>
-          <span className="font-medium text-text">{cat.name}</span>
-          <span className="mx-1">·</span>Pick an exercise
-        </span>
-      )}
-      {cat && ex && (
-        <span>
-          {cat.name}
-          <span className="mx-1">·</span>
-          <span className="font-medium text-text">{ex.name}</span>
-        </span>
-      )}
-    </div>
-  );
+  const cat = state.categoryId ? categories?.find((c) => c.id === state.categoryId) : undefined;
+  const ex = state.exerciseId ? exercises?.find((e) => e.id === state.exerciseId) : undefined;
+  const title = ex?.name ?? cat?.name ?? "Log a set";
+  const subtitle = ex ? cat?.name : cat ? "Pick an exercise" : "Pick a category";
+  return <PageHeader onBack={onBack} title={title} subtitle={subtitle} />;
 }
 
 function CategoryStep({ onPick }: { onPick: (id: string) => void }) {

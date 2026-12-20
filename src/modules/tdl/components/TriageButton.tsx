@@ -28,6 +28,7 @@ import {
 } from "../triage";
 import type { LocalTdlItem } from "../types";
 import { StatusPill } from "./StatusPill";
+import type { RenderTrigger } from "./toolTrigger";
 
 function staleText(card: TriageCard): string {
   if (card.stale === 0) return "Worked today";
@@ -50,7 +51,9 @@ function snapshotOf(item: LocalTdlItem): TriageDecision["before"] {
 export function TriageButton({
   snapshot_date,
   items,
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   snapshot_date: string;
   items: LocalTdlItem[];
 }) {
@@ -142,10 +145,14 @@ export function TriageButton({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="secondary" size="sm" onClick={openModal} disabled={count === 0}>
+        {renderTrigger ? (
+          renderTrigger({ onClick: openModal, label: "Triage", count, disabled: count === 0 })
+        ) : (
+          <Button variant="secondary" size="sm" onClick={openModal} disabled={count === 0}>
           <ListChecks className="mr-1 h-4 w-4" />
           {count === 0 ? "Nothing to triage" : `Triage · ${count}`}
         </Button>
+        )}
         {note && <span className="text-xs text-success">{note}</span>}
       </div>
 

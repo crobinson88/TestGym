@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
-import { todayIsoDate } from "@/lib/utils";
+import { prettyDate, todayIsoDate } from "@/lib/utils";
 import { useCategories } from "../categories";
 import {
   loadQuickAddCategory,
@@ -13,11 +13,11 @@ import { TaskComposer } from "./TaskComposer";
 // any screen without navigating to the board first. Same composer and same
 // remembered category default as the day's quick-add bar; it stays open after
 // a save (with a confirmation) so several tasks go in on one trip.
-export function NewTaskDialog({ onClose }: { onClose: () => void }) {
+export function NewTaskDialog({ onClose, date: forDate }: { onClose: () => void; date?: string }) {
   const categories = useCategories();
   const [added, setAdded] = useState<{ title: string; label: string } | null>(null);
   const [defaultKey, setDefaultKey] = useState(loadQuickAddCategory);
-  const date = todayIsoDate();
+  const date = forDate ?? todayIsoDate();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -41,7 +41,7 @@ export function NewTaskDialog({ onClose }: { onClose: () => void }) {
         <header className="flex items-center gap-2 border-b border-line p-4">
           <div className="min-w-0 flex-1">
             <h2 className="text-base font-semibold leading-snug">New task</h2>
-            <p className="mt-1 text-[11px] uppercase tracking-wide text-muted">{date}</p>
+            <p className="mt-1 text-sm text-muted">{prettyDate(date)}</p>
           </div>
           <button
             type="button"

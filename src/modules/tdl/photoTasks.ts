@@ -2,19 +2,29 @@
 // notes), have Claude draft each item into a task, then review and edit the
 // drafts one at a time before anything lands on the board.
 //
+// Each card asks three things — category, how long, how important (quadrant
+// plus an optional P1–P10 slot) — and the added tasks are then laid out on the
+// day's calendar around existing events, so the list can be time-blocked.
+//
 // Propose-then-confirm, like the email review pass: the vision call writes
 // nothing, every ruling is held in the modal, and only confirming creates the
-// tasks. Undo is free, and closing half-way leaves the board as it was.
+// tasks (and books the blocks). Undo is free, and closing half-way leaves the
+// board as it was.
 //
 // Pure: no db, no sync, no fetch.
 import type { TdlQuadrant } from "@/lib/database.types";
+import { CALENDAR_SOURCE_LABEL, type CalendarCandidate } from "./calendar";
 import { validateDraft, type ComposerErrors } from "./composer";
-import { QUADRANTS } from "./quadrant";
+import { clampRank } from "./priority";
+import { QUADRANTS, QUADRANT_BY_KEY, quadrantOrder } from "./quadrant";
 import type { SectionConfig } from "./sections";
 
 // The category a task drafted from a photo falls back to when Claude doesn't
 // suggest one, remembered per device like the quick-add bar's pick.
 export const PHOTO_TASKS_CATEGORY_STORAGE_KEY = "tdl:photoTasksCategory";
+
+// One-tap answers to "how long will it take?". Anything else is typed.
+export const PHOTO_TIME_PRESETS = [15, 30, 45, 60, 90, 120, 180] as const;
 
 // One item as /api/receipt-scan's kind:"todo-photo" returns it. Every field is
 // Claude's reading of the page — advice the reviewer overrules, never trusted
@@ -41,6 +51,8 @@ export interface PhotoTaskDraft {
   estimate: string;
   dueDate: string;
   quadrant: TdlQuadrant | null;
+  // Optional slot among the day's ten priorities; null = not ranked.
+  rank: number | null;
   section: string;
   crossedOut: boolean;
 }
@@ -95,6 +107,7 @@ export function normaliseDrafts(
         estimate: minutes > 0 ? String(minutes) : "",
         dueDate: isIsoDate(due) ? due : "",
         quadrant: QUADRANT_KEYS.has(quadrant) ? (quadrant as TdlQuadrant) : null,
+        rank: null,
         section: keys.has(category) ? category : fallbackSection,
         crossedOut: r.crossed_out === true,
       };
@@ -110,12 +123,12 @@ export interface PhotoTaskInput {
   title: string;
   notes: string | null;
   eisenhower_quadrant: TdlQuadrant;
-  time_estimate_min: number | null;
+  time_estimate_min: number;
   due_date: string | null;
 }
 
 export type PhotoValidation =
-  | { ok: true; input: PhotoTaskInput }
+  | { ok: true; input: PhotoTaskInput; rank: number | null }
   | { ok: false; errors: ComposerErrors };
 
 // The page wording rides along in the notes when the drafted title reworded
@@ -128,10 +141,11 @@ export function photoTaskNotes(draft: Pick<PhotoTaskDraft, "notes" | "source" | 
   return lines.length > 0 ? lines.join("\n") : null;
 }
 
-// The same gate the new-task composer applies (title, quadrant, and minutes
-// when the category asks for them), so a task added from a photo is held to
-// the rules a hand-typed one is. Fields the category doesn't show are dropped,
-// matching what the composer would have let you enter.
+// The new-task composer's gate (title, quadrant, category) plus minutes on
+// every task, whatever the category: a task from a photo is headed for a time
+// block, and a block needs a length. The estimate is kept on the task so Add
+// Calendar can block it later too. A due date the category doesn't show is
+// dropped, matching what the composer would have let you enter.
 export function validatePhotoDraft(
   draft: PhotoTaskDraft,
   categories: readonly SectionConfig[],
@@ -140,12 +154,14 @@ export function validatePhotoDraft(
   const category = categories.find((c) => c.key === draft.section);
   const result = validateDraft({
     title: draft.title,
-    estimate: category?.hasTimeEstimate ? draft.estimate : "",
+    estimate: draft.estimate,
     quadrant: draft.quadrant,
     section: category ? draft.section : null,
-    requiresEstimate: category?.hasTimeEstimate ?? false,
+    requiresEstimate: true,
   });
-  if (!result.ok || !draft.quadrant) return { ok: false, errors: result.errors };
+  if (!result.ok || !draft.quadrant || result.estimate == null) {
+    return { ok: false, errors: result.errors };
+  }
   return {
     ok: true,
     input: {
@@ -155,10 +171,92 @@ export function validatePhotoDraft(
       title: result.title,
       notes: photoTaskNotes(draft),
       eisenhower_quadrant: draft.quadrant,
-      time_estimate_min: category?.hasTimeEstimate ? result.estimate : null,
+      time_estimate_min: result.estimate,
       due_date: category?.hasDueDate && isIsoDate(draft.dueDate) ? draft.dueDate : null,
     },
+    rank: clampRank(draft.rank),
   };
+}
+
+// Priority slots a card can't take: the ranks already held on the day, plus
+// those claimed by tasks added earlier in this review (ranks are unique per
+// day, and none of these exist yet to be displaced).
+export function takenPhotoRanks(
+  dayRanks: ReadonlySet<number>,
+  rulings: readonly PhotoRuling[],
+): Set<number> {
+  const out = new Set(dayRanks);
+  for (const r of rulings) if (r.action === "add" && r.draft.rank != null) out.add(r.draft.rank);
+  return out;
+}
+
+// "Use Claude's guesses": every live draft that already passes the gate is
+// added as read and moved to the front of the queue, so the review resumes on
+// the ones that still need an answer (or a crossed-out item). Rulings stay
+// paired with queue positions, so Undo walks back through the auto-added ones
+// like any other.
+export function acceptGuesses(
+  queue: readonly PhotoTaskDraft[],
+  categories: readonly SectionConfig[],
+  snapshot_date: string,
+): { queue: PhotoTaskDraft[]; rulings: PhotoRuling[] } {
+  const ok = (d: PhotoTaskDraft) =>
+    !d.crossedOut && validatePhotoDraft(d, categories, snapshot_date).ok;
+  const accepted = queue.filter(ok);
+  return {
+    queue: [...accepted, ...queue.filter((d) => !ok(d))],
+    rulings: accepted.map((draft) => ({ draft, action: "add" as const })),
+  };
+}
+
+// The added tasks as calendar candidates, in the order the day should take
+// them: ranked first (P1 → P10), then by quadrant (Do First → Schedule →
+// Delegate → Eliminate), the page's order breaking ties. The source drives the
+// timeline's tint and the event description, matching Add Calendar's.
+export function photoPlanCandidates(
+  rulings: readonly PhotoRuling[],
+  categories: readonly SectionConfig[],
+  snapshot_date: string,
+): CalendarCandidate[] {
+  const added = rulings
+    .map((r, i) => ({ r, i, v: validatePhotoDraft(r.draft, categories, snapshot_date) }))
+    .filter((x) => x.r.action === "add" && x.v.ok);
+  added.sort((a, b) => {
+    const ra = a.r.draft.rank ?? Infinity;
+    const rb = b.r.draft.rank ?? Infinity;
+    if (ra !== rb) return ra - rb;
+    const qa = quadrantOrder(a.r.draft.quadrant);
+    const qb = quadrantOrder(b.r.draft.quadrant);
+    return qa !== qb ? qa - qb : a.i - b.i;
+  });
+  return added.map(({ r, v }) => {
+    const d = r.draft;
+    const input = v.ok ? v.input : null;
+    const ranked = d.rank != null;
+    const doFirst = d.quadrant === "do_first";
+    const label = categories.find((c) => c.key === d.section)?.label ?? d.section;
+    return {
+      id: d.key,
+      title: ranked ? `P${d.rank} · ${input?.title ?? d.title}` : (input?.title ?? d.title),
+      timeEstimateMin: input?.time_estimate_min ?? null,
+      source: ranked ? "priorities" : doFirst ? "do_first" : "category",
+      sourceLabel: ranked
+        ? CALENDAR_SOURCE_LABEL.priorities
+        : doFirst
+          ? CALENDAR_SOURCE_LABEL.do_first
+          : d.quadrant
+            ? `${label} · ${QUADRANT_BY_KEY[d.quadrant].label}`
+            : label,
+    };
+  });
+}
+
+// "1h 30m" — the length a card's chip or summary reads.
+export function photoMinutesLabel(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
 export function summarisePhotoReview(rulings: readonly PhotoRuling[]): {

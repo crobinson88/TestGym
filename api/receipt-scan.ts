@@ -63,7 +63,8 @@ const PhotoTasks = z.object({
       title: z.string(),
       // Sub-points, context or detail written under/next to the item.
       notes: z.string().nullable(),
-      // Whole minutes, only when the page states or clearly implies a duration.
+      // Whole minutes: the written duration, else a realistic estimate — every
+      // task is headed for a time block, so it needs a length.
       minutes: z.number().nullable(),
       // YYYY-MM-DD, only when the page gives a date or weekday.
       due_date: z.string().nullable(),
@@ -128,8 +129,10 @@ const TODO_PHOTO_SYSTEM =
   "`source`, and a short, clear, actionable title in `title` — expand obvious " +
   "abbreviations, start with a verb where natural, but do not invent detail. " +
   "Indented sub-points belong in the parent's `notes`, not as separate tasks, " +
-  "unless they are clearly separate jobs. Set `minutes` only when a duration is " +
-  "written (\"30m\", \"1h\" → 60). Set `due_date` (YYYY-MM-DD) only when a date or " +
+  "unless they are clearly separate jobs. Set `minutes` to the written duration " +
+  "(\"30m\", \"1h\" → 60) when there is one; otherwise give your best realistic " +
+  "estimate of how long the task takes, rounded to 15, 30, 45, 60, 90, 120 or 180 " +
+  "— the user will plan these into time blocks and confirm each length. Set `due_date` (YYYY-MM-DD) only when a date or " +
   "weekday is written, resolving weekdays and words like \"tomorrow\" against the " +
   "given today's date (a bare weekday means its next occurrence on or after " +
   "today). Suggest an Eisenhower `quadrant` from urgency/importance cues on the " +

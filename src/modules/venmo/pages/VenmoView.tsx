@@ -3,6 +3,7 @@ import { Camera, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/lib/auth";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { cn } from "@/lib/utils";
 import { evenSplit, formatMoney, type EvenParticipant, type SplitCategory } from "../calc";
 import { scanReceipt, type ScannedReceipt } from "../receipt";
@@ -66,11 +67,9 @@ export default function VenmoView() {
   const set = (patch: Partial<Persisted>) => setState((s) => ({ ...s, ...patch }));
 
   return (
-    <div className="mx-auto max-w-md px-4 py-5">
-      <h1 className="mb-1 text-2xl font-semibold">Split the bill</h1>
-      <p className="mb-5 text-sm text-muted">
-        Scan a receipt, tag who shared each item, then Venmo away.
-      </p>
+    <div className="pb-24">
+      <PageHeader title="Split the bill" subtitle="Scan a receipt, tag who shared each item, then Venmo away" />
+      <div className="px-4 pt-2">
 
       <EvenSplitter
         categories={categories}
@@ -80,6 +79,7 @@ export default function VenmoView() {
         onPeople={(evenPeople) => set({ evenPeople })}
         onTip={(tip) => set({ tip })}
       />
+      </div>
     </div>
   );
 }

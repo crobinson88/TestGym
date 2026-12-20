@@ -14,10 +14,11 @@ import {
   arrayMove,
   rectSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CheckSquare, ChevronsDownUp, ChevronsUpDown } from "lucide-react";
+import { CheckSquare, ChevronsDownUp, ChevronsUpDown, Filter, Search } from "lucide-react";
+import { IconButton } from "@/components/ui/PageHeader";
 import { SearchBox } from "../components/SearchBox";
 import { Button } from "@/components/ui/Button";
-import { todayIsoDate } from "@/lib/utils";
+import { cn, todayIsoDate } from "@/lib/utils";
 import {
   useArchivedItems,
   useDay,
@@ -81,7 +82,9 @@ import { PRIORITY_SORTABLE_PREFIX } from "../components/ItemRow";
 import { BulkActionBar } from "../components/BulkActionBar";
 import { RollForwardEmptyCard } from "../components/RollForwardButton";
 import { OffBoardResults } from "../components/OffBoardResults";
-import { QuickAdd } from "../components/QuickAdd";
+import { loadMobileColumn, resolveMobileColumn, saveMobileColumn } from "../mobileColumn";
+import { useMediaQuery } from "@/lib/useMediaQuery";
+import { Chip, ChipRow } from "@/components/ui/Chip";
 import { CreatedRangeFilter } from "../components/CreatedRangeFilter";
 import { DurationFilter } from "../components/DurationFilter";
 import { ViewToggle } from "../components/ViewToggle";
@@ -138,6 +141,10 @@ export default function DayView() {
   const categories = useCategories();
   const categoryRows = useCategoryRows();
   const workstreamsByCategory = useWorkstreamsByCategory();
+  const isPhone = useMediaQuery("(max-width: 639px)");
+  const [mobileColumnPref, setMobileColumnPref] = useState(loadMobileColumn);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Map category key → persisted row id, so a board column drag can write
   // sort_order via reorderCategories (which keys off row ids). Empty until the
   // categories table has synced — column dragging stays off before then.
@@ -467,6 +474,25 @@ export default function DayView() {
   const reorderableKeySet = new Set(reorderableKeys);
   const sortableColumnIds = reorderableKeys.map((k) => SECTION_SORTABLE_PREFIX + k);
 
+  // Phones show one List View column at a time; filtering shows every match.
+  const oneColumn = isPhone && viewMode === "list" && !searching;
+  const columnChips = [
+    ...(showPriorityColumn ? [{ key: PRIORITIES_COLLAPSE_KEY, label: "Priorities", count: priorityItems.length }] : []),
+    ...(showDoFirstColumn ? [{ key: DO_FIRST_COLLAPSE_KEY, label: "Do first", count: doFirstItems.length }] : []),
+    ...(showReluctantColumn ? [{ key: RELUCTANT_COLLAPSE_KEY, label: "Don't want", count: reluctantItems.length }] : []),
+    ...visibleColumns.map((cfg) => {
+      const lists = listsFor(cfg.key);
+      return { key: cfg.key, label: cfg.label, count: lists.recurring.length + lists.dated.length };
+    }),
+  ];
+  const mobileColumn = resolveMobileColumn(
+    mobileColumnPref,
+    columnChips.map((c) => c.key),
+  );
+  const shows = (key: string) => !oneColumn || mobileColumn === key;
+  const showSearch = !isPhone || searchOpen || q.length > 0;
+  const showFilters = !isPhone || filtersOpen || rangeActive || durationActive;
+
   // Board View works on one category: its cards for the day (search-filtered
   // like everywhere else) and a count per category for the picker.
   const boardCounts = new Map<string, number>();
@@ -492,11 +518,29 @@ export default function DayView() {
         onNavigate={(d) => navigate(`/tdl/${d}`)}
       />
       <div className="p-3">
-        <QuickAdd snapshot_date={date} categories={categories} />
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <ViewToggle value={viewMode} onChange={setViewMode} />
           {!empty && (
             <>
+            {isPhone && (
+              <>
+                <IconButton
+                  label={showSearch ? "Hide search" : "Search tasks"}
+                  onClick={() => setSearchOpen((v) => !v)}
+                  className={cn(showSearch && "border-accent text-accent")}
+                >
+                  <Search className="h-5 w-5" />
+                </IconButton>
+                <IconButton
+                  label={showFilters ? "Hide filters" : "Filter tasks"}
+                  onClick={() => setFiltersOpen((v) => !v)}
+                  className={cn((rangeActive || durationActive) && "border-accent text-accent")}
+                >
+                  <Filter className="h-5 w-5" />
+                </IconButton>
+              </>
+            )}
+            {showSearch && (
             <SearchBox
               value={query}
               onChange={setQuery}
@@ -506,6 +550,9 @@ export default function DayView() {
               iconClassName="text-accent"
               inputClassName="border-accent/50 bg-accent/10 placeholder:text-text/70 focus:bg-accent/15"
             />
+            )}
+            {showFilters && (
+            <>
             <CreatedRangeFilter
               value={createdRange}
               onChange={setCreatedRange}
@@ -525,6 +572,8 @@ export default function DayView() {
               }}
               title="Filter by how long a task takes — tasks with no time set are hidden"
             />
+            </>
+            )}
             {viewMode === "list" && (
               <Button
                 variant="ghost"
@@ -598,17 +647,34 @@ export default function DayView() {
             )}
           </>
         )}
+        {oneColumn && columnChips.length > 0 && (
+          <ChipRow label="Column" className="mb-3">
+            {columnChips.map((c) => (
+              <Chip
+                key={c.key}
+                active={mobileColumn === c.key}
+                count={c.count}
+                onClick={() => {
+                  setMobileColumnPref(c.key);
+                  saveMobileColumn(c.key);
+                }}
+              >
+                {c.label}
+              </Chip>
+            ))}
+          </ChipRow>
+        )}
         {showBoard && viewMode === "list" && (
           <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragEnd={onDragEnd}>
             <SortableContext items={sortableColumnIds} strategy={rectSortingStrategy}>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {showPriorityColumn && (
+                {showPriorityColumn && shows(PRIORITIES_COLLAPSE_KEY) && (
                   <PriorityColumn
                     items={priorityItems}
                     categories={categories}
                     focusedId={focusedId}
                     takenRanks={takenRanks}
-                    forceExpanded={searching}
+                    forceExpanded={searching || oneColumn}
                     collapsed={collapsedKeys.has(PRIORITIES_COLLAPSE_KEY)}
                     onToggleCollapse={() => toggleCollapse(PRIORITIES_COLLAPSE_KEY)}
                     selecting={selecting}
@@ -617,13 +683,13 @@ export default function DayView() {
                     onBulkActed={() => setSelected(new Set())}
                   />
                 )}
-                {showDoFirstColumn && (
+                {showDoFirstColumn && shows(DO_FIRST_COLLAPSE_KEY) && (
                   <DoFirstColumn
                     items={doFirstItems}
                     categories={categories}
                     focusedId={focusedId}
                     takenRanks={takenRanks}
-                    forceExpanded={searching}
+                    forceExpanded={searching || oneColumn}
                     collapsed={collapsedKeys.has(DO_FIRST_COLLAPSE_KEY)}
                     onToggleCollapse={() => toggleCollapse(DO_FIRST_COLLAPSE_KEY)}
                     selecting={selecting}
@@ -632,13 +698,13 @@ export default function DayView() {
                     onBulkActed={() => setSelected(new Set())}
                   />
                 )}
-                {showReluctantColumn && (
+                {showReluctantColumn && shows(RELUCTANT_COLLAPSE_KEY) && (
                   <ReluctantColumn
                     items={reluctantItems}
                     categories={categories}
                     focusedId={focusedId}
                     takenRanks={takenRanks}
-                    forceExpanded={searching}
+                    forceExpanded={searching || oneColumn}
                     collapsed={collapsedKeys.has(RELUCTANT_COLLAPSE_KEY)}
                     onToggleCollapse={() => toggleCollapse(RELUCTANT_COLLAPSE_KEY)}
                     selecting={selecting}
@@ -647,7 +713,7 @@ export default function DayView() {
                     onBulkActed={() => setSelected(new Set())}
                   />
                 )}
-                {visibleColumns.map((cfg) => {
+                {visibleColumns.filter((cfg) => shows(cfg.key)).map((cfg) => {
                   const lists = listsFor(cfg.key);
                   const rowId = keyToRowId.get(cfg.key);
                   return (
@@ -660,7 +726,7 @@ export default function DayView() {
                       dated={lists.dated}
                       focusedId={focusedId}
                       takenRanks={takenRanks}
-                      forceExpanded={searching}
+                      forceExpanded={searching || oneColumn}
                       collapsed={collapsedKeys.has(cfg.key)}
                       onToggleCollapse={() => toggleCollapse(cfg.key)}
                       reorderable={reorderableKeySet.has(cfg.key)}

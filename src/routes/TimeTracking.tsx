@@ -1,12 +1,14 @@
-import { useMemo, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Pencil, Plus, Settings, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Eraser, Pencil, Plus, Settings, Trash2, X } from "lucide-react";
+import { PageHeader, IconButton } from "@/components/ui/PageHeader";
+import { DayNav } from "@/components/ui/DayNav";
+import { Chip, ChipRow } from "@/components/ui/Chip";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
 import { addDays, todayIsoDate } from "@/lib/utils";
 import {
   formatHours,
-  formatMdy,
   hoursOnDate,
   slotEndLabel,
   SLOTS_PER_DAY,
@@ -86,102 +88,37 @@ export function TimeTracking() {
     await toggleOrAssignAllocation(date, slot, taskId);
   }
 
+  async function paintSlot(slot: number, mode: "assign" | "clear") {
+    const current = allocByslot.get(slot);
+    if (mode === "assign" && taskId && current !== taskId) await setAllocation(date, slot, taskId);
+    if (mode === "clear" && current) await clearAllocation(date, slot);
+  }
+
+  const paint = usePaint({
+    modeFor: (slot) => {
+      const current = allocByslot.get(slot);
+      if (taskId) return current === taskId ? "clear" : "assign";
+      return current ? "clear" : null;
+    },
+    apply: (slot, mode) => void paintSlot(slot, mode),
+  });
+
+  const selected = taskId ? tasksById.get(taskId) : undefined;
+
   return (
-    <div className="p-4 pb-12">
-      <header className="mb-4">
-        <h1 className="text-2xl font-bold">Time Tracking</h1>
-        <div className="mt-1 text-xs uppercase tracking-wide text-muted">
-          15-minute allocations
-        </div>
-      </header>
+    <div className="pb-12">
+      <PageHeader
+        title="Time"
+        subtitle="15-minute slots · tap or drag to paint"
+        actions={
+          <IconButton label="Manage tasks" onClick={() => setManageOpen(true)}>
+            <Settings className="h-5 w-5" />
+          </IconButton>
+        }
+      />
 
-      <div className="space-y-3">
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <label className="block text-xs uppercase tracking-wide text-muted">Date</label>
-          <div className="mt-1 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setDate(addDays(date, -1))}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-surface2 text-muted hover:text-text"
-              aria-label="Previous day"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value || todayIsoDate())}
-              className="h-12 flex-1 rounded-xl border border-line bg-surface2 px-3 text-base text-text"
-            />
-            <button
-              type="button"
-              onClick={() => setDate(addDays(date, 1))}
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-line bg-surface2 text-muted hover:text-text"
-              aria-label="Next day"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-            <span className="text-base tabular-nums text-muted">{formatMdy(date)}</span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-line bg-surface p-4">
-          <div className="flex items-end gap-2">
-            <div className="flex-1">
-              <label className="block text-xs uppercase tracking-wide text-muted">Task</label>
-              <select
-                value={taskId}
-                onChange={(e) => setTaskId(e.target.value)}
-                className="mt-1 h-12 w-full rounded-xl border border-line bg-surface2 px-3 text-base text-text"
-              >
-                <option value="">Choose an option...</option>
-                {(tasks ?? []).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                    {t.is_work ? " · work" : ""}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              onClick={() => setManageOpen(true)}
-              className="flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-surface2 text-muted hover:text-text"
-              aria-label="Manage tasks"
-            >
-              <Settings className="h-5 w-5" />
-            </button>
-          </div>
-
-          <div className="mt-3 flex items-center gap-2">
-            <button
-              type="button"
-              className="h-9 rounded-lg bg-success px-4 text-sm font-medium text-bg"
-              onClick={() => {
-                /* placeholder */
-              }}
-            >
-              Test
-            </button>
-            {taskId && tasksById.get(taskId) && (
-              <span
-                className="inline-flex items-center gap-2 rounded-full border border-line bg-surface2 px-3 py-1 text-xs text-muted"
-              >
-                <span
-                  className="inline-block h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: tasksById.get(taskId)!.color }}
-                  aria-hidden
-                />
-                {tasksById.get(taskId)!.name}
-              </span>
-            )}
-          </div>
-
-          {warning && (
-            <div className="mt-3 rounded-lg bg-warn/15 px-3 py-2 text-sm text-warn">
-              {warning}
-            </div>
-          )}
-        </div>
+      <div className="space-y-3 px-4">
+        <DayNav value={date} onChange={(d) => setDate(d || todayIsoDate())} />
 
         <Summary
           total={total}
@@ -189,10 +126,39 @@ export function TimeTracking() {
           type={typeSubTotal}
           yesterday={yesterdayWork}
           sevenDay={sevenDayWork}
-          selectedTaskName={taskId ? tasksById.get(taskId)?.name ?? null : null}
+          selectedTaskName={selected?.name ?? null}
         />
 
-        <div className="grid grid-cols-4 gap-2">
+        <div className="sticky top-0 z-10 -mx-4 bg-bg/95 px-4 py-2 backdrop-blur">
+          <ChipRow label="Brush">
+            <Chip active={!taskId} onClick={() => setTaskId("")} icon={<Eraser className="h-4 w-4" />}>
+              Erase
+            </Chip>
+            {(tasks ?? []).map((t) => (
+              <Chip
+                key={t.id}
+                active={taskId === t.id}
+                onClick={() => setTaskId(t.id)}
+                icon={<span className="inline-block h-3 w-3 rounded-full" style={{ backgroundColor: t.color }} aria-hidden />}
+              >
+                {t.name}
+                {t.is_work && <span className="text-xs text-muted">work</span>}
+              </Chip>
+            ))}
+            {(tasks ?? []).length === 0 && (
+              <Chip onClick={() => setManageOpen(true)} icon={<Plus className="h-4 w-4" />}>
+                Add a task
+              </Chip>
+            )}
+          </ChipRow>
+          {warning && (
+            <div role="alert" className="mt-2 rounded-lg bg-warn/15 px-3 py-2 text-sm text-warn">
+              {warning}
+            </div>
+          )}
+        </div>
+
+        <div ref={paint.gridRef} className="grid grid-cols-4 gap-2 select-none">
           {SLOT_INDICES.map((slot) => {
             const assigned = allocByslot.get(slot);
             const task = assigned ? tasksById.get(assigned) : undefined;
@@ -200,7 +166,12 @@ export function TimeTracking() {
             return (
               <button
                 key={slot}
-                onClick={() => onSlotClick(slot)}
+                data-slot={slot}
+                onClick={() => {
+                  if (paint.consumeClick()) return;
+                  void onSlotClick(slot);
+                }}
+                onPointerDown={(e) => paint.onPointerDown(e, slot)}
                 style={
                   color
                     ? {
@@ -239,6 +210,117 @@ export function TimeTracking() {
   );
 }
 
+// Drag to paint: a mouse paints from the first press; a finger has to hold a
+// beat first (TOUCH_HOLD_MS) so an ordinary swipe still scrolls the page. The
+// first slot decides the stroke — assign the brush, or clear when it already
+// wears it — and every slot crossed gets the same, once.
+const TOUCH_HOLD_MS = 250;
+const TOUCH_SLOP_PX = 8;
+
+function usePaint({
+  modeFor,
+  apply,
+}: {
+  modeFor: (slot: number) => "assign" | "clear" | null;
+  apply: (slot: number, mode: "assign" | "clear") => void;
+}) {
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const stroke = useRef<{ mode: "assign" | "clear"; first: number; painted: boolean; done: Set<number> } | null>(null);
+  const suppressClick = useRef(false);
+  const pending = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const latest = useRef({ modeFor, apply });
+  latest.current = { modeFor, apply };
+
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const slotAt = (x: number, y: number): number | null => {
+      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-slot]");
+      return el && grid.contains(el) ? Number(el.dataset.slot) : null;
+    };
+    const visit = (x: number, y: number) => {
+      const st = stroke.current;
+      if (!st) return;
+      const slot = slotAt(x, y);
+      if (slot == null || st.done.has(slot)) return;
+      if (!st.painted) {
+        // Leaving the first slot turns the press into a stroke, so it is
+        // painted too (the click that would have done it never comes).
+        st.painted = true;
+        latest.current.apply(st.first, st.mode);
+      }
+      st.done.add(slot);
+      latest.current.apply(slot, st.mode);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (pending.current && Math.hypot(e.clientX - pending.current.x, e.clientY - pending.current.y) > TOUCH_SLOP_PX) {
+        window.clearTimeout(pending.current.timer);
+        pending.current = null;
+      }
+      if (stroke.current) visit(e.clientX, e.clientY);
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (stroke.current) e.preventDefault();
+    };
+    const end = () => {
+      if (pending.current) window.clearTimeout(pending.current.timer);
+      pending.current = null;
+      if (stroke.current?.painted) suppressClick.current = true;
+      stroke.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+    grid.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      grid.removeEventListener("touchmove", onTouchMove);
+    };
+  }, []);
+
+  function begin(slot: number) {
+    const mode = latest.current.modeFor(slot);
+    if (!mode) return;
+    // The first slot is left to the click handler (a plain tap), so a press
+    // that never moves behaves exactly like a tap.
+    stroke.current = { mode, first: slot, painted: false, done: new Set([slot]) };
+  }
+
+  function onPointerDown(e: React.PointerEvent, slot: number) {
+    if (e.button !== 0) return;
+    suppressClick.current = false;
+    if (e.pointerType === "mouse") {
+      begin(slot);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      pending.current = null;
+      begin(slot);
+      const st = stroke.current;
+      if (st) {
+        // A held finger has committed to painting: paint its own slot now and
+        // swallow the click the lift would send.
+        st.painted = true;
+        latest.current.apply(slot, st.mode);
+        suppressClick.current = true;
+        navigator.vibrate?.(10);
+      }
+    }, TOUCH_HOLD_MS);
+    pending.current = { timer, x: e.clientX, y: e.clientY };
+  }
+
+  // The click that ends a stroke has already been painted.
+  function consumeClick(): boolean {
+    if (!suppressClick.current) return false;
+    suppressClick.current = false;
+    return true;
+  }
+
+  return { gridRef, onPointerDown, consumeClick };
+}
+
 function Summary({
   total,
   work,
@@ -254,32 +336,26 @@ function Summary({
   sevenDay: number;
   selectedTaskName: string | null;
 }) {
+  const figures = [
+    { label: "Work", hours: work },
+    { label: selectedTaskName ?? "Brush task", hours: selectedTaskName ? type : null },
+    { label: "Yesterday work", hours: yesterday },
+    { label: "7-day work", hours: sevenDay },
+  ];
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4 text-center">
-      <Row label="Total" hours={total} bold />
-      <Row label="Work Sub Total" hours={work} />
-      <Row
-        label={`Type Sub Total${selectedTaskName ? ` (${selectedTaskName})` : ""}`}
-        hours={type}
-      />
-      <Row label="Yesterday Work Sub Total" hours={yesterday} />
-      <Row label="7 Day Work" hours={sevenDay} />
-    </div>
-  );
-}
-
-function Row({ label, hours, bold }: { label: string; hours: number; bold?: boolean }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-1">
-      <span className={cn("text-sm", bold ? "text-text" : "text-muted")}>{label}</span>
-      <span
-        className={cn(
-          "tabular-nums",
-          bold ? "text-2xl font-bold" : "text-base font-medium",
-        )}
-      >
-        {formatHours(hours)} h
-      </span>
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <div className="flex items-baseline justify-between">
+        <span className="text-sm text-muted">Total logged</span>
+        <span className="text-3xl font-bold tabular-nums">{formatHours(total)} h</span>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3">
+        {figures.map((f) => (
+          <div key={f.label} className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-sm text-muted">{f.label}</span>
+            <span className="shrink-0 font-semibold tabular-nums">{f.hours == null ? "—" : `${formatHours(f.hours)} h`}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

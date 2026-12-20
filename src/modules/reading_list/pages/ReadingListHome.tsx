@@ -1,5 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { BookOpen, Check, ExternalLink, Mail, Pencil, Plus } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { ListCard } from "@/components/ui/ListRow";
+import { IconButton, PageHeader } from "@/components/ui/PageHeader";
 import { cn } from "@/lib/utils";
 import { syncEngine } from "@/lib/sync";
 import { useReadingItems } from "../hooks";
@@ -25,25 +28,22 @@ export default function ReadingListHome() {
   const read = items.filter((i) => i.is_read);
 
   return (
-    <div className="space-y-6 p-4 pb-24">
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">Reading</h1>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => navigate("/reading/email")}
-            aria-label="Email this week's reads"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-line text-text transition hover:bg-surface2 active:scale-[0.98]"
-          >
-            <Mail className="h-5 w-5" />
-          </button>
-          <button
-            onClick={() => navigate("/reading/add")}
-            className="flex h-11 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-semibold text-bg transition active:scale-[0.98]"
-          >
-            <Plus className="h-5 w-5" /> Add
-          </button>
-        </div>
-      </header>
+    <div className="pb-24">
+      <PageHeader
+        title="Reading"
+        subtitle={items.length > 0 ? `${unread.length} to read · ${read.length} read` : undefined}
+        actions={
+          <>
+            <IconButton label="Email this week's reads" onClick={() => navigate("/reading/email")}>
+              <Mail className="h-5 w-5" />
+            </IconButton>
+            <Button size="sm" onClick={() => navigate("/reading/add")}>
+              <Plus className="mr-1 h-4 w-4" /> Add
+            </Button>
+          </>
+        }
+      />
+      <div className="space-y-5 px-4">
 
       {items.length === 0 && (
         <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center text-muted">
@@ -53,30 +53,22 @@ export default function ReadingListHome() {
       )}
 
       {unread.length > 0 && (
-        <Section title="To read">
+        <ListCard title="To read">
           {unread.map((item) => (
             <ItemCard key={item.id} item={item} onEdit={() => navigate(`/reading/add/${item.id}`)} />
           ))}
-        </Section>
+        </ListCard>
       )}
 
       {read.length > 0 && (
-        <Section title="Read">
+        <ListCard title="Read">
           {read.map((item) => (
             <ItemCard key={item.id} item={item} onEdit={() => navigate(`/reading/add/${item.id}`)} />
           ))}
-        </Section>
+        </ListCard>
       )}
+      </div>
     </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">{title}</h2>
-      <ul className="space-y-3">{children}</ul>
-    </section>
   );
 }
 
@@ -88,18 +80,13 @@ function ItemCard({ item, onEdit }: { item: LocalReadingItem; onEdit: () => void
   }
 
   return (
-    <li
-      className={cn(
-        "flex gap-3 rounded-2xl border border-line bg-surface p-3",
-        item.is_read && "opacity-60",
-      )}
-    >
+    <div className={cn("flex gap-3 px-4 py-3", item.is_read && "opacity-60")}>
       <button
         onClick={toggleRead}
         aria-label={item.is_read ? "Mark as unread" : "Mark as read"}
         aria-pressed={item.is_read}
         className={cn(
-          "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition active:scale-95",
+          "-my-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition active:scale-95",
           item.is_read
             ? "border-success bg-success/15 text-success"
             : "border-line text-muted hover:border-accent hover:text-accent",
@@ -132,10 +119,10 @@ function ItemCard({ item, onEdit }: { item: LocalReadingItem; onEdit: () => void
       <button
         onClick={onEdit}
         aria-label="Edit"
-        className="flex h-9 w-9 shrink-0 items-center justify-center self-start rounded-xl text-muted hover:bg-surface2 hover:text-text"
+        className="-my-1 flex h-11 w-11 shrink-0 items-center justify-center self-start rounded-xl text-muted hover:bg-surface2 hover:text-text"
       >
         <Pencil className="h-4 w-4" />
       </button>
-    </li>
+    </div>
   );
 }

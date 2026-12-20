@@ -9,11 +9,13 @@ export const SIDES: readonly TradeSide[] = ["buy", "sell"];
 
 const SYMBOL: Record<TradeCurrency, string> = { USD: "$", GBP: "£", EUR: "€", AUD: "A$" };
 
+// The minus sign leads the symbol ("−$2,575.00"), never "$-2,575.00".
 export function formatMoney(amount: number, currency: TradeCurrency): string {
-  return `${SYMBOL[currency]}${amount.toLocaleString(undefined, {
+  const abs = Math.abs(amount).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })}`;
+  });
+  return `${amount < 0 ? "−" : ""}${SYMBOL[currency]}${abs}`;
 }
 
 export function formatQty(n: number): string {

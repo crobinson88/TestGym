@@ -1,214 +1,108 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import {
-  BarChart3,
-  BookOpen,
-  Car,
-  CheckSquare,
-  Clock,
-  Dumbbell,
-  HardHat,
-  Heart,
-  History,
-  ListTodo,
-  Languages,
-  ListChecks,
-  LayoutGrid,
-  LogOut,
-  Plus,
-  Receipt,
-  TrendingUp,
-  UtensilsCrossed,
-  Wallet,
-  X,
-} from "lucide-react";
+import { Suspense, lazy, useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { useAuth } from "@/lib/auth";
+import { activeModuleKey, isFormRoute } from "@/lib/modules";
 import { useIsDesktop, useWorkstreamAlert } from "@/modules/workstreams/hooks";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { BottomNav } from "@/components/shell/BottomNav";
+import { Sidebar } from "@/components/shell/Sidebar";
+import { usePinned } from "@/components/shell/usePinned";
+import type { LogNotice } from "@/components/shell/LogSheet";
 
-// Lazy so the to-do composer rides with the TDL chunk rather than the shell.
+// Lazy so the sheets (and the module data their counts read) ride in their own
+// chunks rather than the shell.
 const NewTaskDialog = lazy(() =>
   import("@/modules/tdl/components/NewTaskDialog").then((m) => ({ default: m.NewTaskDialog })),
 );
+const LogSheet = lazy(() => import("@/components/shell/LogSheet"));
+const MoreSheet = lazy(() => import("@/components/shell/MoreSheet"));
 
-type Tab = {
-  to: string;
-  label: string;
-  icon: typeof ListChecks;
-  end?: boolean;
-};
+// Screens that need the full desktop width (dense boards and documents).
+function isWideRoute(pathname: string): boolean {
+  return (
+    pathname.startsWith("/tdl") ||
+    pathname.startsWith("/workstreams") ||
+    /^\/shares\/stock\/[^/]+\/(model|annotate)/.test(pathname)
+  );
+}
 
-const tabs: readonly Tab[] = [
-  { to: "/", label: "Today", icon: ListChecks, end: true },
-  { to: "/tdl", label: "TDL", icon: CheckSquare },
-  { to: "/history", label: "History", icon: History },
-  { to: "/dashboard", label: "Stats", icon: BarChart3 },
-  { to: "/time", label: "Time", icon: Clock },
-  { to: "/venmo", label: "Split", icon: Receipt },
-  { to: "/expenses", label: "Expenses", icon: Wallet },
-  { to: "/shares", label: "Shares", icon: TrendingUp },
-  { to: "/french", label: "French", icon: Languages },
-  { to: "/driving", label: "Permit", icon: Car },
-  { to: "/reading", label: "Reading", icon: BookOpen },
-  { to: "/food", label: "Food", icon: UtensilsCrossed },
-  { to: "/hic", label: "HIC", icon: HardHat },
-];
+const NOTICE_MS = 5000;
 
 export function AppLayout() {
-  const { session, signOut } = useAuth();
-  const email = session?.user?.email ?? "";
+  const { pathname } = useLocation();
   const [logOpen, setLogOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
-  const navigate = useNavigate();
-  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [notice, setNotice] = useState<LogNotice | null>(null);
+  const { pinned, pin } = usePinned();
   const isDesktop = useIsDesktop();
-  const { active, waiting } = useWorkstreamAlert(isDesktop);
+  const workstreams = useWorkstreamAlert(isDesktop);
+  const active = activeModuleKey(pathname);
+  const form = isFormRoute(pathname);
 
   useEffect(() => {
-    if (!logOpen) return;
-    function onDocClick(e: MouseEvent) {
-      if (!popoverRef.current) return;
-      if (!popoverRef.current.contains(e.target as Node)) {
-        setLogOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onDocClick);
-    return () => document.removeEventListener("mousedown", onDocClick);
-  }, [logOpen]);
-
-  function go(to: string) {
     setLogOpen(false);
-    navigate(to);
-  }
+    setMoreOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="flex items-center justify-between border-b border-line bg-bg px-4 py-3">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="inline-block h-2 w-2 rounded-full bg-success" aria-hidden />
-          <span className="text-muted">Signed in as</span>
-          <span className="font-medium">{email}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          {/* Desktop only: the command centre is a dense table that needs a wide
-              screen, and it is the one view driven by other machines. */}
-          {isDesktop && (
-            <button
-              onClick={() => navigate("/workstreams")}
-              className="flex h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm font-medium text-text transition hover:bg-surface2"
-              aria-label="Open Workstream Command Center"
-            >
-              <LayoutGrid className="h-4 w-4 text-accent" />
-              Command Center
-              {active > 0 && (
-                <span
-                  className={cn(
-                    "min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums",
-                    waiting > 0 ? "bg-warn text-bg" : "bg-surface2 text-muted",
-                  )}
-                >
-                  {active}
-                </span>
-              )}
-            </button>
-          )}
-          <ThemeToggle />
-          <button
-            onClick={signOut}
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-muted hover:bg-surface2"
-            aria-label="Sign out"
-          >
-            <LogOut className="h-5 w-5" />
-          </button>
-        </div>
-      </header>
+    <div className="flex min-h-full flex-col pt-[env(safe-area-inset-top)] lg:pl-60">
+      <Sidebar active={active} onLog={() => setLogOpen(true)} workstreams={workstreams} />
 
-      <main className="flex-1 overflow-x-hidden overflow-y-auto pb-32">
+      <main
+        className={cn(
+          "w-full flex-1 overflow-x-hidden",
+          form ? "pb-8" : "pb-28 lg:pb-10",
+          !isWideRoute(pathname) && "lg:mx-auto lg:max-w-[760px]",
+        )}
+      >
         <Outlet />
       </main>
 
-      <div ref={popoverRef} className="fixed bottom-24 right-4 z-20 flex flex-col items-end gap-3">
-        {logOpen && (
-          <>
-            <button
-              onClick={() => {
-                setLogOpen(false);
-                setNewTaskOpen(true);
-              }}
-              className="flex h-14 items-center gap-3 rounded-full bg-surface px-5 text-base font-medium text-text shadow-lg ring-1 ring-line transition active:scale-[0.98]"
-            >
-              <ListTodo className="h-5 w-5 text-accent" />
-              Task
-            </button>
-            <button
-              onClick={() => go("/expenses/add")}
-              className="flex h-14 items-center gap-3 rounded-full bg-surface px-5 text-base font-medium text-text shadow-lg ring-1 ring-line transition active:scale-[0.98]"
-            >
-              <Wallet className="h-5 w-5 text-accent" />
-              Expense
-            </button>
-            <button
-              onClick={() => go("/food/add")}
-              className="flex h-14 items-center gap-3 rounded-full bg-surface px-5 text-base font-medium text-text shadow-lg ring-1 ring-line transition active:scale-[0.98]"
-            >
-              <UtensilsCrossed className="h-5 w-5 text-accent" />
-              Food
-            </button>
-            <button
-              onClick={() => go("/add-cardio")}
-              className="flex h-14 items-center gap-3 rounded-full bg-surface px-5 text-base font-medium text-text shadow-lg ring-1 ring-line transition active:scale-[0.98]"
-            >
-              <Heart className="h-5 w-5 text-accent" />
-              Cardio
-            </button>
-            <button
-              onClick={() => go("/add")}
-              className="flex h-14 items-center gap-3 rounded-full bg-surface px-5 text-base font-medium text-text shadow-lg ring-1 ring-line transition active:scale-[0.98]"
-            >
-              <Dumbbell className="h-5 w-5 text-accent" />
-              Set
-            </button>
-          </>
-        )}
-        <button
-          onClick={() => setLogOpen((o) => !o)}
-          className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-bg shadow-lg shadow-accent/30 transition active:scale-[0.96]"
-          aria-label={logOpen ? "Close log menu" : "Log activity"}
-          aria-expanded={logOpen}
-        >
-          {logOpen ? <X className="h-7 w-7" /> : <Plus className="h-7 w-7" />}
-        </button>
-      </div>
-
-      {newTaskOpen && (
-        <Suspense fallback={null}>
-          <NewTaskDialog onClose={() => setNewTaskOpen(false)} />
-        </Suspense>
+      {!form && (
+        <BottomNav
+          pinned={pinned}
+          active={active}
+          moreOpen={moreOpen}
+          onLog={() => setLogOpen(true)}
+          onMore={() => setMoreOpen((o) => !o)}
+        />
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg/95 backdrop-blur">
-        <div className="overflow-x-auto overscroll-x-contain pb-[max(0.5rem,env(safe-area-inset-bottom))] [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <div className="flex w-max min-w-full justify-center gap-3 px-3 pt-2">
-            {tabs.map(({ to, label, icon: Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  cn(
-                    "flex w-16 shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2 text-xs",
-                    isActive ? "text-accent" : "text-muted",
-                  )
-                }
-              >
-                <Icon className="h-6 w-6" />
-                <span>{label}</span>
-              </NavLink>
-            ))}
-          </div>
+      {notice && (
+        <div
+          role="status"
+          className="fixed inset-x-4 bottom-28 z-50 mx-auto flex h-[52px] max-w-md items-center justify-between rounded-2xl border border-line bg-surface2 pl-4 pr-2 text-sm shadow-lg lg:bottom-6"
+        >
+          <span className="truncate">{notice.message}</span>
+          {notice.undo && (
+            <button
+              type="button"
+              onClick={async () => {
+                const undo = notice.undo;
+                setNotice(null);
+                await undo?.();
+              }}
+              className="h-11 shrink-0 px-3 font-semibold text-accent"
+            >
+              Undo
+            </button>
+          )}
         </div>
-      </nav>
+      )}
+
+      <Suspense fallback={null}>
+        {logOpen && (
+          <LogSheet open onClose={() => setLogOpen(false)} onNewTask={() => setNewTaskOpen(true)} onLogged={setNotice} />
+        )}
+        {moreOpen && <MoreSheet open onClose={() => setMoreOpen(false)} pinned={pinned} onPin={pin} />}
+        {newTaskOpen && <NewTaskDialog onClose={() => setNewTaskOpen(false)} />}
+      </Suspense>
     </div>
   );
 }

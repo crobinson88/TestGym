@@ -1,14 +1,12 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useMemo, useState } from "react";
 import {
   CheckCheck,
-  ChevronLeft,
   ChevronRight,
   Layers,
   RotateCcw,
   StickyNote,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/Button";
 import { cn, dayMonth, todayIsoDate } from "@/lib/utils";
 import type { LocalTdlCompletion } from "@/lib/db";
 import { SearchBox } from "../components/SearchBox";
@@ -30,7 +28,6 @@ import { removeCompletion, setCompletionNote, useCompletions } from "../completi
 // the title and category were copied in at completion time, so the log still
 // reads right after the task itself is archived, renamed or deleted.
 export default function CompletedView() {
-  const navigate = useNavigate();
   const entries = useCompletions();
   const categories = useCategories();
   const today = todayIsoDate();
@@ -68,21 +65,12 @@ export default function CompletedView() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur">
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => navigate(`/tdl/${today}`)}
-          aria-label="Back to today"
-          className="h-10 w-10"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </Button>
-        <h1 className="text-base font-semibold">Completed</h1>
-        <span className="ml-auto rounded-full bg-surface2 px-2 py-0.5 text-[11px] tabular-nums text-muted">
-          {entries?.length ?? 0}
-        </span>
-      </header>
+      <PageHeader
+        back={`/tdl/${today}`}
+        title="Completed"
+        subtitle={`${entries?.length ?? 0} total`}
+        className="sticky top-0 z-10 border-b border-line bg-bg/95 backdrop-blur"
+      />
 
       <div className="space-y-4 p-3">
         {!entries ? (

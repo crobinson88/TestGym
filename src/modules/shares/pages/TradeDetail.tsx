@@ -1,8 +1,8 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   Check,
-  ChevronLeft,
   ExternalLink,
   FileSpreadsheet,
   Pencil,
@@ -105,16 +105,7 @@ export default function TradeDetail() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 border-b border-line px-2 py-3">
-        <button
-          onClick={() => navigate("/shares")}
-          className="flex h-11 w-11 items-center justify-center rounded-xl text-text hover:bg-surface2"
-          aria-label="Back"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <span className="font-medium text-text">Trade</span>
-      </div>
+      <PageHeader title="Trade" back="/shares" className="border-b border-line" />
 
       <div className="flex-1 space-y-5 overflow-y-auto p-4 pb-24">
         <div className="flex items-baseline justify-between">

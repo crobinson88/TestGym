@@ -1,26 +1,23 @@
-import { Archive, CheckCheck, ChevronLeft, ChevronRight, Clock, Tags } from "lucide-react";
-import { Input } from "@/components/ui/Input";
+import { lazy, Suspense, useState } from "react";
+import { ChevronDown, Plus, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { addDays, prettyDate, todayIsoDate } from "@/lib/utils";
+import { DayNav } from "@/components/ui/DayNav";
+import { Ring } from "@/components/ui/Ring";
+import { cn } from "@/lib/utils";
 import type { LocalTdlDay, LocalTdlItem } from "../types";
 import { dayCompletion } from "../hooks";
 import { useCategories } from "../categories";
 import { UNCATEGORISED, UNCATEGORISED_KEY } from "../sections";
 import { isSnoozed } from "../snooze";
-import { CalendarSyncButton } from "./CalendarSyncButton";
-import { CloseOutWeekButton } from "./CloseOutWeekButton";
-import { EmailReviewButton } from "./EmailReviewButton";
-import { ImportMeetingsButton } from "./ImportMeetingsButton";
-import { PhotoTasksButton } from "./PhotoTasksButton";
-import { ResetStatusesButton } from "./ResetStatusesButton";
-import { RollForwardButton } from "./RollForwardButton";
-import { SuggestReluctantButton } from "./SuggestReluctantButton";
-import { SuggestSnoozeButton } from "./SuggestSnoozeButton";
 import { TargetPies } from "./TargetPies";
-import { StatusPassButton } from "./StatusPassButton";
-import { TriageButton } from "./TriageButton";
 import { useWeekCompletedCount } from "../completions";
 
+const PlanMyDaySheet = lazy(() => import("./PlanMyDaySheet").then((m) => ({ default: m.PlanMyDaySheet })));
+const NewTaskDialog = lazy(() => import("./NewTaskDialog").then((m) => ({ default: m.NewTaskDialog })));
+
+// The day's progress at a glance (tap for the target pies and per-category
+// counts), the day picker, and the two things you start a day with: planning
+// it, and adding to it. Every planning tool lives in the Plan my day sheet.
 export function DayHeader({
   snapshot_date,
   items,
@@ -34,9 +31,11 @@ export function DayHeader({
   onNavigate: (next: string) => void;
 }) {
   const c = dayCompletion(completionItems);
-  const today = todayIsoDate();
   const categories = useCategories();
   const completedThisWeek = useWeekCompletedCount(snapshot_date);
+  const [expanded, setExpanded] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   const liveKeys = new Set(categories.map((s) => s.key));
   const openBySection = new Map<string, number>();
@@ -52,138 +51,79 @@ export function DayHeader({
     (openBySection.get(UNCATEGORISED_KEY) ?? 0) > 0 ? [...categories, UNCATEGORISED] : categories;
 
   return (
-    <header className="sticky top-0 z-10 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur">
-      <div className="mb-3">
-        <TargetPies
-          engaged={c.active}
-          priorityEngaged={c.priorityActive}
-          reluctantDone={c.reluctantDone}
-          reluctantTotal={c.reluctantTotal}
-        />
-      </div>
-      <div className="flex items-center gap-1">
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => onNavigate(addDays(snapshot_date, -1))}
-          aria-label="Previous day"
-          className="h-10 w-10 shrink-0"
+    <header className="space-y-3 border-b border-line px-4 pb-3 pt-3">
+      <div className="rounded-2xl border border-line bg-surface">
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          aria-expanded={expanded}
+          className="flex w-full items-center gap-3 px-4 py-3 text-left"
         >
-          <ChevronLeft className="h-5 w-5" />
-        </Button>
-        <Input
-          type="date"
-          value={snapshot_date}
-          onChange={(e) => onNavigate(e.target.value)}
-          className="h-10 min-w-0 flex-1 px-2 text-sm"
-        />
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => onNavigate(addDays(snapshot_date, 1))}
-          aria-label="Next day"
-          className="h-10 w-10 shrink-0"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() => onNavigate(today)}
-          disabled={snapshot_date === today}
-          aria-label="Go to today"
-          className="h-10 shrink-0 px-3 text-sm"
-        >
-          Today
-        </Button>
-      </div>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1">
-          <span className="truncate text-sm text-muted">
-            {snapshot_date === today ? "Today" : prettyDate(snapshot_date)}
-          </span>
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={() => onNavigate("snoozed")}
-            aria-label="Snoozed items"
-            className="h-10 w-10 shrink-0"
+          <Ring
+            value={c.total === 0 ? 0 : c.activeRatio}
+            size={52}
+            tone={c.total > 0 && c.done === c.total ? "success" : "accent"}
+            label={`${c.active} of ${c.total} active`}
           >
-            <Clock className="h-5 w-5" />
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={() => onNavigate("completed")}
-            aria-label={`Completed list — ${completedThisWeek ?? 0} this week`}
-            title={`Completed — ${completedThisWeek ?? 0} this week`}
-            className="relative h-10 w-10 shrink-0"
-          >
-            <CheckCheck className="h-5 w-5" />
-            {(completedThisWeek ?? 0) > 0 && (
-              <span className="absolute right-0.5 top-0.5 rounded-full bg-success/20 px-1 text-[10px] font-semibold tabular-nums text-success">
-                {completedThisWeek}
-              </span>
-            )}
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={() => onNavigate("archive")}
-            aria-label="Archived items"
-            className="h-10 w-10 shrink-0"
-          >
-            <Archive className="h-5 w-5" />
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={() => onNavigate("categories")}
-            aria-label="Manage categories"
-            className="h-10 w-10 shrink-0"
-          >
-            <Tags className="h-5 w-5" />
-          </Button>
-        </div>
-        <div className="shrink-0 text-right">
-          <div className="text-[11px] uppercase tracking-wider text-muted">Active</div>
-          <div className="text-lg font-bold tabular-nums">
-            {c.active}/{c.total}
-            <span className="ml-1 text-xs font-normal text-muted">
-              {c.total === 0 ? "—" : `${Math.round(c.activeRatio * 100)}%`}
+            {c.total === 0 ? "—" : `${Math.round(c.activeRatio * 100)}%`}
+          </Ring>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-base font-semibold">
+              {c.total === 0 ? "Nothing on the list yet" : `${c.done} of ${c.total} done · ${c.active} active`}
             </span>
-          </div>
-          <div className="text-[11px] tabular-nums text-muted">
-            Priority {c.priorityActive}/{c.priorityTotal}
-          </div>
-          <div className="text-[11px] tabular-nums text-muted">
-            Did anyway {c.reluctantDone}/{c.reluctantTotal}
-          </div>
-        </div>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {snapshot_date === today && <ImportMeetingsButton />}
-        {snapshot_date === today && <EmailReviewButton snapshot_date={snapshot_date} />}
-        <PhotoTasksButton snapshot_date={snapshot_date} />
-        <CalendarSyncButton snapshot_date={snapshot_date} items={items} categories={categories} />
-        <RollForwardButton toDate={snapshot_date} />
-        <TriageButton snapshot_date={snapshot_date} items={items} />
-        <StatusPassButton snapshot_date={snapshot_date} items={items} />
-        <SuggestSnoozeButton snapshot_date={snapshot_date} items={items} />
-        <SuggestReluctantButton snapshot_date={snapshot_date} items={items} />
-        <ResetStatusesButton snapshot_date={snapshot_date} items={items} />
-        <CloseOutWeekButton snapshot_date={snapshot_date} />
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {chipCategories.map((s) => (
-          <span
-            key={s.key}
-            className="rounded-full bg-surface2 px-2 py-0.5 text-[11px] tabular-nums text-muted"
-            title={`${s.label}: ${openBySection.get(s.key) ?? 0} open`}
-          >
-            {s.label}: {openBySection.get(s.key) ?? 0}
+            <span className="truncate text-sm text-muted">
+              Priority {c.priorityActive}/{c.priorityTotal} · Did anyway {c.reluctantDone}/{c.reluctantTotal}
+            </span>
           </span>
-        ))}
+          <ChevronDown className={cn("h-5 w-5 shrink-0 text-muted transition-transform", expanded && "rotate-180")} aria-hidden />
+        </button>
+        {expanded && (
+          <div className="space-y-3 border-t border-line px-4 pb-4 pt-3">
+            <TargetPies
+              engaged={c.active}
+              priorityEngaged={c.priorityActive}
+              reluctantDone={c.reluctantDone}
+              reluctantTotal={c.reluctantTotal}
+            />
+            <div className="flex flex-wrap gap-2">
+              {chipCategories.map((s) => (
+                <span
+                  key={s.key}
+                  className="rounded-full bg-surface2 px-2.5 py-1 text-xs tabular-nums text-muted"
+                  title={`${s.label}: ${openBySection.get(s.key) ?? 0} open`}
+                >
+                  {s.label}: {openBySection.get(s.key) ?? 0} open
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
+
+      <DayNav value={snapshot_date} onChange={onNavigate} />
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="secondary" size="lg" onClick={() => setPlanOpen(true)}>
+          <Wand2 className="mr-2 h-5 w-5 text-accent" /> Plan my day
+        </Button>
+        <Button size="lg" onClick={() => setAdding(true)}>
+          <Plus className="mr-2 h-5 w-5" /> Add task
+        </Button>
+      </div>
+
+      <Suspense fallback={null}>
+        {planOpen && (
+          <PlanMyDaySheet
+            open={planOpen}
+            onClose={() => setPlanOpen(false)}
+            snapshot_date={snapshot_date}
+            items={items}
+            categories={categories}
+            completedThisWeek={completedThisWeek ?? 0}
+          />
+        )}
+        {adding && <NewTaskDialog date={snapshot_date} onClose={() => setAdding(false)} />}
+      </Suspense>
     </header>
   );
 }

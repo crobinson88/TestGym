@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { Segmented } from "@/components/ui/Segmented";
+import { STATS_TABS, parseStatsTab } from "./statsTabs";
 import {
   Area,
   AreaChart,
@@ -136,6 +140,8 @@ export default function Dashboard() {
   const vocabMastery = useVocabMastery();
   const masteryProgress = useVocabMasteryProgress();
   const [exporting, setExporting] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const tab = parseStatsTab(params.get("tab"));
   if (!stats) return <div className="p-6 text-center text-muted">Loading...</div>;
 
   async function onExport() {
@@ -153,11 +159,19 @@ export default function Dashboard() {
       : null;
 
   return (
-    <div className="space-y-6 p-4 pb-12">
-      <header>
-        <h1 className="text-2xl font-bold">Stats</h1>
-      </header>
-
+    <div className="pb-12">
+      <PageHeader title="Stats" />
+      <div className="sticky top-0 z-10 bg-bg/95 px-4 pb-3 pt-1 backdrop-blur">
+        <Segmented
+          label="Stats section"
+          options={STATS_TABS}
+          value={tab}
+          onChange={(next) => setParams(next === "today" ? {} : { tab: next }, { replace: true })}
+        />
+      </div>
+      <div className="space-y-6 px-4">
+      {tab === "today" && (
+      <>
       <section>
         <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">Today's goals</h2>
         <DailyGoals date={todayIsoDate()} />
@@ -167,14 +181,20 @@ export default function Dashboard() {
         <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">Streaks &amp; badges</h2>
         <StreakBoard />
       </section>
+      </>
+      )}
 
+      {tab === "habits" && (
       <section>
         <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">Daily habits</h2>
         <div className="rounded-2xl border border-line bg-surface p-3">
           <HabitGrid />
         </div>
       </section>
+      )}
 
+      {tab === "gym" && (
+      <>
       <section className="grid grid-cols-3 gap-3">
         <StatTile
           label="Daily total"
@@ -235,8 +255,12 @@ export default function Dashboard() {
           <WeeklyChart data={stats.weekly} categories={stats.categories.map((c) => c.name)} />
         </div>
       </section>
+      <AllTimeAndExport stats={stats} exporting={exporting} onExport={onExport} />
+      </>
+      )}
 
-      {timeStats && (
+      {tab === "hours" && !timeStats && <div className="py-10 text-center text-sm text-muted">Loading…</div>}
+      {tab === "hours" && timeStats && (
         <>
           <section>
             <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">
@@ -285,7 +309,7 @@ export default function Dashboard() {
         </>
       )}
 
-      {frenchAccuracy && (
+      {tab === "study" && frenchAccuracy && (
         <section>
           <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">
             French accuracy · last 8 weeks
@@ -310,7 +334,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      {vocabMastery && masteryProgress && (
+      {tab === "study" && vocabMastery && masteryProgress && (
         <section>
           <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">
             French vocab mastery · top {vocabMastery.total.toLocaleString()}
@@ -338,7 +362,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      {smokingLogs && (
+      {tab === "body" && smokingLogs && (
         <section>
           <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">Smoking</h2>
           <div className="rounded-2xl border border-line bg-surface p-3">
@@ -347,7 +371,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      {pLogDays && (
+      {tab === "body" && pLogDays && (
         <section>
           <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">P</h2>
           <div className="rounded-2xl border border-line bg-surface p-3">
@@ -356,6 +380,22 @@ export default function Dashboard() {
         </section>
       )}
 
+      </div>
+    </div>
+  );
+}
+
+function AllTimeAndExport({
+  stats,
+  exporting,
+  onExport,
+}: {
+  stats: NonNullable<ReturnType<typeof useDashboardStats>>;
+  exporting: boolean;
+  onExport: () => void;
+}) {
+  return (
+    <>
       <section>
         <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">All-time</h2>
         <div className="grid grid-cols-3 gap-3">
@@ -377,7 +417,7 @@ export default function Dashboard() {
           {exporting ? "Building CSV..." : "Export all sets to CSV"}
         </Button>
       </section>
-    </div>
+    </>
   );
 }
 

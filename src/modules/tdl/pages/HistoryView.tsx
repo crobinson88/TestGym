@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { Link } from "react-router-dom";
 import {
   Area,
@@ -25,10 +26,7 @@ export default function HistoryView() {
 
   return (
     <div className="space-y-4 p-4">
-      <header>
-        <h1 className="text-2xl font-bold">TDL History</h1>
-        <p className="text-sm text-muted">Completion % over the last 90 days.</p>
-      </header>
+      <PageHeader back="/tdl" title="To-do history" subtitle="Completion % over the last 90 days" className="-mx-4 -mt-4" />
 
       {data.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-6 text-center text-sm text-muted">

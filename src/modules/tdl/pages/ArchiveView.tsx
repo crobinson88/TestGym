@@ -1,6 +1,6 @@
+import { PageHeader } from "@/components/ui/PageHeader";
 import { useState } from "react";
-import { ArchiveRestore, ChevronLeft } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { ArchiveRestore } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { SearchBox } from "../components/SearchBox";
 import { dayMonth, todayIsoDate } from "@/lib/utils";
@@ -19,7 +19,6 @@ import { CreatedRangeFilter } from "../components/CreatedRangeFilter";
 import { unarchiveItem } from "../repo";
 
 export default function ArchiveView() {
-  const navigate = useNavigate();
   const items = useArchivedItems();
   const categories = useCategories();
 
@@ -36,21 +35,12 @@ export default function ArchiveView() {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="sticky top-0 z-10 flex items-center gap-2 border-b border-line bg-bg/95 px-4 py-3 backdrop-blur">
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={() => navigate(`/tdl/${todayIsoDate()}`)}
-          aria-label="Back to today"
-          className="h-10 w-10"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </Button>
-        <h1 className="text-base font-semibold">Archived items</h1>
-        <span className="ml-auto rounded-full bg-surface2 px-2 py-0.5 text-[11px] tabular-nums text-muted">
-          {items?.length ?? 0}
-        </span>
-      </header>
+      <PageHeader
+        back={`/tdl/${todayIsoDate()}`}
+        title="Archived items"
+        subtitle={`${items?.length ?? 0} total`}
+        className="sticky top-0 z-10 border-b border-line bg-bg/95 backdrop-blur"
+      />
 
       <div className="space-y-4 p-3">
         {!items ? (

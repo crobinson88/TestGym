@@ -29,12 +29,13 @@ const GENDER = TOPICS[0]; // Noun Gender
 const NEGATION = TOPICS.find((t) => t.topic === "Negation")!;
 
 function startRules() {
-  fireEvent.click(screen.getByRole("button", { name: /New rules test/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Rules test/ }));
   return navigate.mock.calls.at(-1)?.[0] as string;
 }
 
 // The picker is collapsed by default; open it before ticking anything.
 function openPicker() {
+  fireEvent.click(screen.getByRole("button", { name: "Test settings" }));
   fireEvent.click(screen.getByRole("button", { name: "Rules to practise", expanded: false }));
 }
 
@@ -57,6 +58,7 @@ describe("FrenchHome — rule picker", () => {
 
   it("keeps the picker collapsed until asked, and summarises the pick in its header", () => {
     render(<FrenchHome />);
+    fireEvent.click(screen.getByRole("button", { name: "Test settings" }));
     const toggle = screen.getByRole("button", { name: "Rules to practise" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();

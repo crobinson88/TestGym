@@ -41,7 +41,12 @@ async function fetchSince<T>(client: Client, table: SyncTable, since: string | n
   while (true) {
     let q = client.from(table).select("*");
     if (since) q = q.gt("updated_at", since);
-    q = q.order("updated_at", { ascending: true }).range(from, from + PAGE_SIZE - 1);
+    // `id` breaks ties: a roll-forward stamps hundreds of rows with one updated_at,
+    // and offset paging over an unstable order skips some rows and repeats others.
+    q = q
+      .order("updated_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
     const { data, error } = await q;
     if (error) throw error;
     rows.push(...((data as T[]) ?? []));
@@ -581,6 +586,7 @@ export function createPull({ client, db, log }: PullDeps) {
       food_goals: 0,
     };
 
+    const failed: SyncTable[] = [];
     const marks = await Promise.all(SYNC_TABLES.map((t) => readMark(t)));
     const missing = await Promise.all(
       SYNC_TABLES.map((t, i) => (marks[i] ? hasMissingRows(t) : Promise.resolve(false))),
@@ -781,9 +787,13 @@ export function createPull({ client, db, log }: PullDeps) {
           }
         }
       } catch (err) {
+        // One failing table mustn't strand every table after it in the list.
         log?.(`pull: ${table} failed`, (err as Error).message);
-        throw err;
+        failed.push(table);
       }
+    }
+    if (failed.length > 0) {
+      throw new Error(`Couldn't download ${failed.join(", ")}`);
     }
     return { fetched };
   }

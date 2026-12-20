@@ -1,19 +1,23 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import type { LocalShareTrade } from "@/lib/db";
+import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StickyActions } from "@/components/ui/StickyActions";
+import { SharesTabs, type SharesTab } from "../components/SharesTabs";
 import {
   ArrowDownRight,
   ArrowUpRight,
-  ChevronRight,
-  LineChart,
-  Lightbulb,
   PiggyBank,
   Plus,
   TrendingUp,
 } from "lucide-react";
 import { cn, relativeDay } from "@/lib/utils";
 import { useMarketNotes, usePositions, useShareTrades, useTips } from "../hooks";
-import { formatMoney, formatQty } from "../types";
+import { formatCagr, formatMoney, formatQty, impliedCagr } from "../types";
 
 export default function SharesView() {
+  const [params] = useSearchParams();
+  const view: SharesTab = params.get("view") === "trades" ? "trades" : "portfolio";
   const trades = useShareTrades();
   const positions = usePositions();
   const tips = useTips();
@@ -29,72 +33,25 @@ export default function SharesView() {
     return <div className="p-6 text-center text-muted">Loading…</div>;
   }
 
-  const watchingTips = tips.filter((t) => t.status === "watching").length;
 
   const openPositions = positions.filter((p) => Math.abs(p.netShares) > 1e-9);
   // Opening holdings roll into positions but aren't trade decisions, so keep
   // them out of the log.
   const tradeLog = trades.filter((t) => !t.is_opening);
 
+  // The latest buy carrying a target sets each holding's pill.
+  const targetByTicker = new Map<string, (typeof trades)[number]>();
+  for (const t of trades) {
+    if (t.side !== "buy" || t.target_price == null || !t.target_date) continue;
+    const cur = targetByTicker.get(t.ticker);
+    if (!cur || t.traded_at > cur.traded_at) targetByTicker.set(t.ticker, t);
+  }
+
   return (
-    <div className="space-y-6 p-4 pb-24">
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">Shares</h1>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => navigate("/shares/add-holding")}
-            className="flex h-11 items-center gap-1.5 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-text transition active:scale-[0.98]"
-          >
-            <PiggyBank className="h-5 w-5 text-accent" /> Holding
-          </button>
-          <button
-            onClick={() => navigate("/shares/add")}
-            className="flex h-11 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-semibold text-bg transition active:scale-[0.98]"
-          >
-            <Plus className="h-5 w-5" /> Trade
-          </button>
-        </div>
-      </header>
-
-      <Link
-        to="/shares/tips"
-        className="flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 active:bg-surface2"
-      >
-        <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/15 text-accent">
-            <Lightbulb className="h-5 w-5" />
-          </span>
-          <div className="font-semibold">Tip list</div>
-        </div>
-        <div className="flex items-center gap-2 text-muted">
-          {watchingTips > 0 && (
-            <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">
-              {watchingTips} watching
-            </span>
-          )}
-          <ChevronRight className="h-5 w-5" />
-        </div>
-      </Link>
-
-      <Link
-        to="/shares/markets"
-        className="flex items-center justify-between rounded-2xl border border-line bg-surface px-4 py-3 active:bg-surface2"
-      >
-        <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/15 text-accent">
-            <LineChart className="h-5 w-5" />
-          </span>
-          <div className="font-semibold">Markets</div>
-        </div>
-        <div className="flex items-center gap-2 text-muted">
-          {marketNotes.length > 0 && (
-            <span className="rounded-full bg-surface2 px-2 py-0.5 text-xs font-semibold text-text">
-              {marketNotes.length}
-            </span>
-          )}
-          <ChevronRight className="h-5 w-5" />
-        </div>
-      </Link>
+    <div className="pb-44">
+      <PageHeader title="Shares" />
+      <div className="space-y-6 px-4">
+      <SharesTabs value={view} />
 
       {trades.length === 0 && (
         <div className="rounded-2xl border border-dashed border-line bg-surface p-8 text-center text-muted">
@@ -103,7 +60,13 @@ export default function SharesView() {
         </div>
       )}
 
-      {openPositions.length > 0 && (
+      {view === "portfolio" && openPositions.length === 0 && trades.length > 0 && (
+        <div className="rounded-2xl border border-dashed border-line bg-surface p-6 text-center text-muted">
+          No open holdings.
+        </div>
+      )}
+
+      {view === "portfolio" && openPositions.length > 0 && (
         <section>
           <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">Holdings</h2>
           <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -113,9 +76,12 @@ export default function SharesView() {
                   to={`/shares/stock/${p.ticker}`}
                   className="flex items-center justify-between px-4 py-3 active:bg-surface2"
                 >
-                  <div>
-                    <div className="text-base font-semibold">{p.ticker}</div>
-                    <div className="text-xs text-muted">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-semibold">{p.ticker}</span>
+                      <TargetPill trade={targetByTicker.get(p.ticker)} />
+                    </div>
+                    <div className="text-sm text-muted">
                       {formatQty(p.netShares)} sh · avg {formatMoney(p.avgBuyPrice, p.currency)}
                     </div>
                   </div>
@@ -129,7 +95,7 @@ export default function SharesView() {
                       {p.netCash >= 0 ? "+" : ""}
                       {formatMoney(p.netCash, p.currency)}
                     </div>
-                    <div className="text-xs text-muted">net cash</div>
+                    <div className="text-sm text-muted">net cash</div>
                   </div>
                 </Link>
               </li>
@@ -138,7 +104,13 @@ export default function SharesView() {
         </section>
       )}
 
-      {tradeLog.length > 0 && (
+      {view === "trades" && tradeLog.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-line bg-surface p-6 text-center text-muted">
+          No trades logged yet.
+        </div>
+      )}
+
+      {view === "trades" && tradeLog.length > 0 && (
         <section>
           <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">Trade log</h2>
           <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
@@ -165,7 +137,7 @@ export default function SharesView() {
                     </span>
                     <div>
                       <div className="text-base font-semibold">{t.ticker}</div>
-                      <div className="text-xs text-muted">
+                      <div className="text-sm text-muted">
                         {formatQty(t.quantity)} @ {formatMoney(t.price, t.currency)} ·{" "}
                         {relativeDay(t.traded_at)}
                       </div>
@@ -180,6 +152,30 @@ export default function SharesView() {
           </ul>
         </section>
       )}
+      </div>
+
+      <StickyActions className="bottom-[calc(4.5rem+env(safe-area-inset-bottom))] pb-3 lg:bottom-0 lg:pb-4">
+        <Button variant="secondary" size="lg" className="flex-1" onClick={() => navigate("/shares/add-holding")}>
+          <PiggyBank className="mr-2 h-5 w-5 text-accent" /> Add holding
+        </Button>
+        <Button size="lg" className="flex-1" onClick={() => navigate("/shares/add")}>
+          <Plus className="mr-2 h-5 w-5" /> Log trade
+        </Button>
+      </StickyActions>
     </div>
+  );
+}
+
+function TargetPill({ trade }: { trade: LocalShareTrade | undefined }) {
+  if (!trade || trade.target_price == null || !trade.target_date) return null;
+  const cagr = impliedCagr(Number(trade.price), Number(trade.target_price), trade.traded_at, trade.target_date);
+  return (
+    <span
+      className="rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium tabular-nums text-accent"
+      title={`Target ${formatMoney(Number(trade.target_price), trade.currency)} by ${trade.target_date}`}
+    >
+      → {formatMoney(Number(trade.target_price), trade.currency)}
+      {cagr != null && ` · ${formatCagr(cagr)}/yr`}
+    </span>
   );
 }

@@ -2,12 +2,12 @@ import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Check,
-  ChevronLeft,
-  ChevronRight,
   Flame,
+  Library,
   Pencil,
   Plus,
   RotateCcw,
+  Sparkles,
   Target,
   UtensilsCrossed,
   X,
@@ -15,7 +15,12 @@ import {
 import { syncEngine } from "@/lib/sync";
 import type { LocalFoodGoal } from "@/lib/db";
 import { cn } from "@/lib/utils";
-import { addDays, prettyDate, relativeDay, todayIsoDate } from "@/lib/utils";
+import { prettyDate, relativeDay, todayIsoDate } from "@/lib/utils";
+import { Button } from "@/components/ui/Button";
+import { PageHeader, IconButton } from "@/components/ui/PageHeader";
+import { DayNav } from "@/components/ui/DayNav";
+import { ListCard, ListRow } from "@/components/ui/ListRow";
+import { StickyActions } from "@/components/ui/StickyActions";
 import type { FoodEntryRow } from "@/lib/database.types";
 import { useCardioSessionsForDate, useSetsForDate } from "@/lib/hooks";
 import { liftingMetMinutes } from "@/lib/met";
@@ -65,6 +70,7 @@ export default function FoodDiaryHome() {
   const otherDays = groups.filter((g) => g.date !== day);
   const dayEntries = groups.find((g) => g.date === day)?.entries ?? [];
   const dayName = isToday ? "Today" : capitalise(relativeDay(day, today));
+  const addPath = foodDayPath(day, today, "/food/add");
 
   const weightKg = goals?.weight_lb != null ? lbToKg(goals.weight_lb) : null;
   const bmr = mifflinBmr({
@@ -96,27 +102,17 @@ export default function FoodDiaryHome() {
       : null;
 
   return (
-    <div className="space-y-6 p-4 pb-24">
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">Food</h1>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => navigate("/food/goals")}
-            aria-label="Edit goals"
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-line text-text transition hover:bg-surface2 active:scale-[0.98]"
-          >
+    <div className="pb-44">
+      <PageHeader
+        title="Food"
+        actions={
+          <IconButton label="Edit goals" onClick={() => navigate("/food/goals")}>
             <Target className="h-5 w-5" />
-          </button>
-          <button
-            onClick={() => navigate(foodDayPath(day, today, "/food/add"))}
-            className="flex h-11 items-center gap-1.5 rounded-xl bg-accent px-3 text-sm font-semibold text-bg transition active:scale-[0.98]"
-          >
-            <Plus className="h-5 w-5" /> Add
-          </button>
-        </div>
-      </header>
-
-      <DayNav day={day} today={today} onChange={goToDay} />
+          </IconButton>
+        }
+      />
+      <div className="space-y-6 px-4">
+      <DayNav value={day} onChange={goToDay} max={today} />
 
       <section className="rounded-2xl border border-line bg-surface p-4">
         <div className="mb-3 flex items-center justify-between">
@@ -175,7 +171,10 @@ export default function FoodDiaryHome() {
       )}
 
       {dayEntries.length > 0 && (
-        <Section title={isToday ? "Today's food" : `Food · ${prettyDate(day)}`}>
+        <ListCard
+          title={isToday ? "Today's food" : `Food · ${prettyDate(day)}`}
+          action={<span className="text-sm tabular-nums text-muted">{dayEntries.length} {dayEntries.length === 1 ? "item" : "items"}</span>}
+        >
           {dayEntries.map((e) => (
             <EntryRow
               key={e.id}
@@ -185,105 +184,46 @@ export default function FoodDiaryHome() {
               onEdit={() => navigate(`/food/add/${e.id}`)}
             />
           ))}
-        </Section>
+        </ListCard>
       )}
 
       {otherDays.length > 0 && (
-        <Section title={isToday ? "Earlier" : "Other days"}>
+        <ListCard title={isToday ? "Earlier" : "Other days"}>
           {otherDays.map((g) => (
-            <li key={g.date}>
-              <button
-                onClick={() => {
-                  goToDay(g.date);
-                  window.scrollTo({ top: 0 });
-                }}
-                className="flex w-full items-center justify-between rounded-2xl border border-line bg-surface p-3 text-left"
-              >
-                <div>
-                  <div className="font-semibold capitalize text-text">{relativeDay(g.date)}</div>
-                  <div className="text-xs text-muted">
-                    {g.totals.count} {g.totals.count === 1 ? "item" : "items"}
-                  </div>
-                </div>
-                <div className="text-right text-sm">
-                  <div className="font-semibold text-text">{g.totals.calories} kcal</div>
-                  <div className="text-muted">{formatProtein(g.totals.protein)} g protein</div>
-                </div>
-              </button>
-            </li>
+            <ListRow
+              key={g.date}
+              title={<span className="capitalize">{relativeDay(g.date)}</span>}
+              detail={`${g.totals.count} ${g.totals.count === 1 ? "item" : "items"} · ${formatProtein(g.totals.protein)} g protein`}
+              right={<span className="text-sm font-semibold tabular-nums">{g.totals.calories} kcal</span>}
+              chevron
+              onClick={() => {
+                goToDay(g.date);
+                window.scrollTo({ top: 0 });
+              }}
+            />
           ))}
-        </Section>
+        </ListCard>
       )}
+      </div>
+
+      <StickyActions className="bottom-[calc(4.5rem+env(safe-area-inset-bottom))] pb-3 lg:bottom-0 lg:pb-4">
+        <Button size="lg" className="flex-1" onClick={() => navigate(addPath)}>
+          <Sparkles className="mr-2 h-5 w-5" /> Describe or snap a meal
+        </Button>
+        <Button variant="secondary" size="lg" onClick={() => navigate(withMode(addPath, "library"))} aria-label="Log from your library">
+          <Library className="h-5 w-5" />
+        </Button>
+      </StickyActions>
     </div>
   );
 }
 
-function DayNav({
-  day,
-  today,
-  onChange,
-}: {
-  day: string;
-  today: string;
-  onChange: (next: string) => void;
-}) {
-  const isToday = day === today;
-  const relative = relativeDay(day, today);
-  const pretty = prettyDate(day);
-  const navBtn =
-    "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line text-text transition hover:bg-surface2 active:scale-[0.98] disabled:opacity-30";
-  return (
-    <div className="flex items-center gap-2">
-      <button onClick={() => onChange(addDays(day, -1))} aria-label="Previous day" className={navBtn}>
-        <ChevronLeft className="h-5 w-5" />
-      </button>
-      <label className="relative flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl border border-line bg-surface px-3 text-sm">
-        <span className="truncate font-semibold text-text">
-          {isToday ? "Today" : capitalise(relative)}
-          {!isToday && relative !== pretty && (
-            <span className="ml-1.5 font-normal text-muted">{pretty}</span>
-          )}
-        </span>
-        <input
-          type="date"
-          value={day}
-          max={today}
-          onChange={(e) => e.target.value && onChange(e.target.value)}
-          aria-label="Pick a day"
-          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        />
-      </label>
-      <button
-        onClick={() => onChange(addDays(day, 1))}
-        disabled={isToday}
-        aria-label="Next day"
-        className={navBtn}
-      >
-        <ChevronRight className="h-5 w-5" />
-      </button>
-      {!isToday && (
-        <button
-          onClick={() => onChange(today)}
-          className="h-11 shrink-0 rounded-xl border border-line px-3 text-sm font-medium text-accent transition hover:bg-surface2"
-        >
-          Today
-        </button>
-      )}
-    </div>
-  );
+function withMode(path: string, mode: string): string {
+  return `${path}${path.includes("?") ? "&" : "?"}mode=${mode}`;
 }
 
 function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section>
-      <h2 className="mb-2 px-1 text-xs uppercase tracking-wider text-muted">{title}</h2>
-      <ul className="space-y-3">{children}</ul>
-    </section>
-  );
 }
 
 function BalanceCard({
@@ -527,22 +467,14 @@ function EntryRow({
   onEdit: () => void;
 }) {
   return (
-    <li className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
-      <div className="min-w-0 flex-1">
-        <div className="break-words font-semibold text-text">{entry.name}</div>
-        <div className="mt-0.5 text-sm text-muted">
-          {entry.calories} kcal · {formatProtein(entry.protein)} g protein
-        </div>
-      </div>
-      {coverage != null && <CoveragePie pct={coverage} isToday={isToday} />}
-      <button
-        onClick={onEdit}
-        aria-label="Edit"
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-surface2 hover:text-text"
-      >
-        <Pencil className="h-4 w-4" />
-      </button>
-    </li>
+    <ListRow
+      title={<span className="whitespace-normal break-words">{entry.name}</span>}
+      detail={`${entry.calories} kcal · ${formatProtein(entry.protein)} g protein`}
+      right={coverage != null ? <CoveragePie pct={coverage} isToday={isToday} /> : undefined}
+      chevron
+      onClick={onEdit}
+      ariaLabel={`Edit ${entry.name}`}
+    />
   );
 }
 

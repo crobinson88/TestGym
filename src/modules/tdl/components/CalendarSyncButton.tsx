@@ -62,69 +62,19 @@ import {
 } from "../duration";
 import { DurationFilter } from "./DurationFilter";
 import { DayTimeline } from "./DayTimeline";
+import { createCalendarEvents, fetchCalendarBusy } from "../calendarApi";
+import type { RenderTrigger } from "./toolTrigger";
 
 // Quick block lengths offered next to the stepper.
 const DURATION_PRESETS = [15, 30, 45, 60, 90];
-
-// The device's IANA zone, so events land at the wall-clock time the user sees.
-function localTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York";
-  } catch {
-    return "America/New_York";
-  }
-}
-
-// The UTC window from local midnight of `date` to local midnight `days` days
-// later, built from the browser's own clock so the offset is right for each day.
-function spanWindowUtc(date: string, days: number): { timeMin: string; timeMax: string } {
-  const [y, m, d] = date.split("-").map(Number);
-  return {
-    timeMin: new Date(y, m - 1, d, 0, 0, 0, 0).toISOString(),
-    timeMax: new Date(y, m - 1, d + days, 0, 0, 0, 0).toISOString(),
-  };
-}
-
-// An instant as schedule minutes — whole local days since `date` × 1440 plus
-// the local wall-clock minute — so DST changes inside the span don't skew later
-// days by an hour.
-function scheduleMinutesOf(instant: Date, date: string): number {
-  const [y, m, d] = date.split("-").map(Number);
-  const dayIndex = Math.round(
-    (Date.UTC(instant.getFullYear(), instant.getMonth(), instant.getDate()) -
-      Date.UTC(y, m - 1, d)) /
-      86_400_000,
-  );
-  return dayIndex * MINUTES_PER_DAY + instant.getHours() * 60 + instant.getMinutes();
-}
-
-// Convert Google's UTC busy periods into schedule minutes of `date`, clamped to
-// the span, so the pure scheduler can slot around them.
-function toBusyMinutes(
-  periods: readonly { start: string; end: string }[],
-  date: string,
-  days: number,
-): BusyInterval[] {
-  const clamp = (n: number) => Math.max(0, Math.min(days * MINUTES_PER_DAY, n));
-  return periods
-    .map((p) => ({
-      start: clamp(scheduleMinutesOf(new Date(p.start), date)),
-      end: clamp(scheduleMinutesOf(new Date(p.end), date)),
-    }))
-    // Drop empty blocks and all-day markers (midnight to midnight, one day or
-    // several), which would otherwise shove every task off the day.
-    .filter(
-      (b) =>
-        b.end > b.start &&
-        !(b.start % MINUTES_PER_DAY === 0 && b.end - b.start >= MINUTES_PER_DAY),
-    );
-}
 
 export function CalendarSyncButton({
   snapshot_date,
   items,
   categories,
+  renderTrigger,
 }: {
+  renderTrigger?: RenderTrigger;
   snapshot_date: string;
   items: LocalTdlItem[];
   categories: SectionConfig[];
@@ -269,26 +219,9 @@ export function CalendarSyncButton({
     let cancelled = false;
     setBusyLoading(true);
     setBusyError(null);
-    const { timeMin, timeMax } = spanWindowUtc(snapshot_date, spanLength);
-    fetch("/api/fireflies-import", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${session.access_token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        action: "calendar-busy",
-        timeZone: localTimeZone(),
-        timeMin,
-        timeMax,
-      }),
-    })
-      .then(async (res) => {
-        const b = (await res.json().catch(() => null)) as
-          | { busy?: { start: string; end: string }[]; error?: string }
-          | null;
-        if (!res.ok || !b?.busy) throw new Error(b?.error ?? `Failed (${res.status})`);
-        if (!cancelled) setBusy(toBusyMinutes(b.busy, snapshot_date, spanLength));
+    fetchCalendarBusy(session.access_token, snapshot_date, spanLength)
+      .then((intervals) => {
+        if (!cancelled) setBusy(intervals);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -503,33 +436,16 @@ export function CalendarSyncButton({
     setError(null);
     setResult(null);
     try {
-      // Multiplexed onto the fireflies-import endpoint (action discriminator) to
-      // stay within the Hobby-plan 12-Serverless-Function budget.
-      const res = await fetch("/api/fireflies-import", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          action: "calendar-sync",
-          timeZone: localTimeZone(),
-          events: scheduled.map((e) => ({
-            title: e.title,
-            description: `${e.sourceLabel} · from TDL`,
-            startDateTime: e.startDateTime,
-            endDateTime: e.endDateTime,
-          })),
-        }),
-      });
-      const body = (await res.json().catch(() => null)) as
-        | { ok?: boolean; created?: number; failed?: number; error?: string }
-        | null;
-      if (!res.ok || !body) {
-        throw new Error(body?.error ?? `Sync failed (${res.status})`);
-      }
-      const created = body.created ?? 0;
-      const failed = body.failed ?? 0;
+      const body = await createCalendarEvents(
+        session.access_token,
+        scheduled.map((e) => ({
+          title: e.title,
+          description: `${e.sourceLabel} · from TDL`,
+          startDateTime: e.startDateTime,
+          endDateTime: e.endDateTime,
+        })),
+      );
+      const { created, failed } = body;
       setResult(
         `Added ${created} event${created === 1 ? "" : "s"}` +
           (failed > 0 ? ` · ${failed} failed${body.error ? `: ${body.error}` : ""}` : ""),
@@ -553,7 +469,10 @@ export function CalendarSyncButton({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <Button
+        {renderTrigger ? (
+          renderTrigger({ onClick: openModal, label: "Add to calendar", count: candidates.length, disabled: !session || candidates.length === 0 })
+        ) : (
+          <Button
           onClick={openModal}
           disabled={!session || candidates.length === 0}
           variant="secondary"
@@ -567,6 +486,7 @@ export function CalendarSyncButton({
           <CalendarPlus className="mr-1 h-4 w-4" />
           Add Calendar
         </Button>
+        )}
         {result && !open && (
           <span className="flex items-center gap-2 text-xs text-success">
             {result}
