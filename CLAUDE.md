@@ -79,6 +79,7 @@ Volume by category at start: Back 572 sets / 1,247,882 lb, Chest 444 / 495,291, 
 - **Soft delete only** — set `deleted_at`, never `DELETE`. Filter `deleted_at is null` on read.
 - **`updated_at` is the LWW clock** — set on every local mutation (client clock is fine; single user).
 - **`user_id` defaults to `auth.uid()`** server-side. The 1,456 historicals have `user_id = NULL` and stay that way; RLS gates on JWT email, not user_id.
+- **The `namelab` schema is not the gym app's.** It belongs to Name Lab (`name-lab/`, its own Vercel deploy), which connects as the `namelab_app` login: usage on `namelab` only, no access to `public` tables (`name-lab/supabase/role.sql`). Don't add gym tables there or grant `namelab_app` anything outside it. The same setup revoked `PUBLIC` execute on `public.bulk_load_sets` (only `service_role` runs it) and set `alter default privileges for role postgres revoke execute on functions from public`, so a new function is runnable by `anon` / `authenticated` / `service_role` (Supabase's explicit defaults) but not by every login: grant anything else explicitly.
 
 ## Auth
 

@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import postgres from "postgres";
 import type { DomainCheck, LinkedInManual, Progress, ResearchResult, Usage } from "./types";
 
 export type ResearchDb = {
@@ -23,7 +23,7 @@ export type RunDb = { id: string; kind: string; input: unknown; model: string; u
 export type PossibleDb = { key: string; research_id: string; notes: string; saved_at: string };
 
 export interface Store {
-  readonly kind: "supabase" | "memory";
+  readonly kind: "postgres" | "memory";
   getSetting<T>(key: string, fallback: T): Promise<T>;
   setSetting(key: string, value: unknown): Promise<void>;
   insertRun(run: RunDb): Promise<void>;
@@ -44,80 +44,129 @@ export interface Store {
 
 const now = () => new Date().toISOString();
 
-function check<T>(res: { data: T; error: { message: string } | null }, what: string): T {
-  if (res.error) throw new Error(`Database error (${what}): ${res.error.message}`);
-  return res.data;
+type Sql = ReturnType<typeof postgres>;
+type Raw = Record<string, unknown>;
+
+const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : (v as string));
+const json = (v: unknown) => (v === null || v === undefined ? null : JSON.stringify(v));
+
+function researchOut(r: Raw): ResearchDb {
+  return { ...(r as unknown as ResearchDb), created_at: iso(r.created_at), updated_at: iso(r.updated_at) };
 }
 
-class SupabaseStore implements Store {
-  readonly kind = "supabase";
-  constructor(private sb: SupabaseClient) {}
+const RESEARCH_JSON = new Set(["progress", "result", "usage"]);
+const RESEARCH_COLS = new Set(["status", "progress", "result", "error", "usage", "linkedin_manual", "dismissed"]);
+
+/** Talks to the namelab schema as the namelab_app login (see supabase/role.sql). */
+class PgStore implements Store {
+  readonly kind = "postgres";
+  constructor(private sql: Sql) {}
+
+  private async q(what: string, text: string, params: unknown[] = []): Promise<Raw[]> {
+    try {
+      return (await this.sql.unsafe(text, params as never[])) as unknown as Raw[];
+    } catch (e) {
+      throw new Error(`Database error (${what}): ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
 
   async getSetting<T>(key: string, fallback: T): Promise<T> {
-    const data = check(await this.sb.from("settings").select("value").eq("key", key).maybeSingle(), "read setting");
-    return data ? (data.value as T) : fallback;
+    const [row] = await this.q("read setting", "select value from namelab.settings where key = $1", [key]);
+    return row ? (row.value as T) : fallback;
   }
   async setSetting(key: string, value: unknown) {
-    check(await this.sb.from("settings").upsert({ key, value }), "save setting");
+    await this.q(
+      "save setting",
+      "insert into namelab.settings (key, value) values ($1, $2::text::jsonb) on conflict (key) do update set value = excluded.value",
+      [key, json(value)],
+    );
   }
   async insertRun(run: RunDb) {
-    check(await this.sb.from("runs").insert(run), "save run");
+    await this.q(
+      "save run",
+      "insert into namelab.runs (id, kind, input, model, usage, note) values ($1::uuid, $2, $3::text::jsonb, $4, $5::text::jsonb, $6)",
+      [run.id, run.kind, json(run.input), run.model, json(run.usage), run.note],
+    );
   }
   async upsertNames(rows: NameDb[]) {
-    if (rows.length) check(await this.sb.from("names").upsert(rows, { onConflict: "key" }), "save names");
+    if (!rows.length) return;
+    // Generation sets meaning + run_id, domain checks set com: keep whichever a call leaves out.
+    await this.q(
+      "save names",
+      `insert into namelab.names (key, name, meaning, com, run_id)
+       select key, name, meaning, com, run_id from jsonb_populate_recordset(null::namelab.names, $1::text::jsonb)
+       on conflict (key) do update set
+         meaning = coalesce(excluded.meaning, names.meaning),
+         com = coalesce(excluded.com, names.com),
+         run_id = coalesce(excluded.run_id, names.run_id)`,
+      [json(rows)],
+    );
   }
   async meanings(keys: string[]) {
     if (!keys.length) return {};
-    const data = check(await this.sb.from("names").select("key, meaning").in("key", keys), "read names");
-    return Object.fromEntries((data ?? []).map((r) => [r.key as string, (r.meaning as string | null) ?? null]));
+    const rows = await this.q(
+      "read names",
+      "select key, meaning from namelab.names where key in (select jsonb_array_elements_text($1::text::jsonb))",
+      [json(keys)],
+    );
+    return Object.fromEntries(rows.map((r) => [r.key as string, (r.meaning as string | null) ?? null]));
   }
   async researchedKeys() {
-    const data = check(await this.sb.from("research").select("key").eq("status", "done"), "read research");
-    return new Set((data ?? []).map((r) => r.key as string));
+    const rows = await this.q("read research", "select distinct key from namelab.research where status = 'done'");
+    return new Set(rows.map((r) => r.key as string));
   }
   async insertResearch(rows: ResearchDb[]) {
-    check(await this.sb.from("research").insert(rows), "start research");
+    await this.q(
+      "start research",
+      "insert into namelab.research select * from jsonb_populate_recordset(null::namelab.research, $1::text::jsonb)",
+      [json(rows)],
+    );
   }
   async getResearch(id: string) {
-    return check(await this.sb.from("research").select("*").eq("id", id).maybeSingle(), "read research") as ResearchDb | null;
+    const [row] = await this.q("read research", "select * from namelab.research where id = $1::uuid", [id]);
+    return row ? researchOut(row) : null;
   }
   async listResearch() {
-    const data = check(
-      await this.sb.from("research").select("*").eq("dismissed", false).order("created_at", { ascending: false }).order("name"),
-      "list research",
-    );
-    return (data ?? []) as ResearchDb[];
+    const rows = await this.q("list research", "select * from namelab.research where not dismissed order by created_at desc, name");
+    return rows.map(researchOut);
   }
   async updateResearch(id: string, patch: ResearchPatch) {
-    check(await this.sb.from("research").update({ ...patch, updated_at: now() }).eq("id", id), "update research");
+    const sets: string[] = [];
+    const params: unknown[] = [id];
+    for (const [col, v] of Object.entries(patch)) {
+      if (!RESEARCH_COLS.has(col) || v === undefined) continue;
+      params.push(RESEARCH_JSON.has(col) ? json(v) : v);
+      sets.push(`${col} = $${params.length}${RESEARCH_JSON.has(col) ? "::text::jsonb" : ""}`);
+    }
+    sets.push("updated_at = now()");
+    await this.q("update research", `update namelab.research set ${sets.join(", ")} where id = $1::uuid`, params);
   }
   async claimResearch(max: number) {
-    return (check(await this.sb.rpc("claim_research", { p_max: max }), "start queued research") ?? []) as ResearchDb[];
+    return (await this.q("start queued research", "select * from namelab.claim_research($1::int) order by created_at, name", [max])).map(researchOut);
   }
   async failStale(olderThan: Date, message: string) {
-    check(
-      await this.sb
-        .from("research")
-        .update({ status: "error", error: message, updated_at: now() })
-        .eq("status", "running")
-        .lt("updated_at", olderThan.toISOString()),
+    await this.q(
       "clear stuck research",
+      "update namelab.research set status = 'error', error = $2, updated_at = now() where status = 'running' and updated_at < $1::timestamptz",
+      [olderThan.toISOString(), message],
     );
   }
   async listPossible() {
-    const data = check(await this.sb.from("possible").select("*").order("saved_at", { ascending: false }), "list possible");
-    return (data ?? []) as PossibleDb[];
+    const rows = await this.q("list possible", "select * from namelab.possible order by saved_at desc");
+    return rows.map((r) => ({ ...(r as unknown as PossibleDb), saved_at: iso(r.saved_at) }));
   }
   async upsertPossible(key: string, researchId: string) {
-    check(await this.sb.from("possible").upsert({ key, research_id: researchId }, { onConflict: "key" }), "save to list");
+    await this.q(
+      "save to list",
+      "insert into namelab.possible (key, research_id) values ($1, $2::uuid) on conflict (key) do update set research_id = excluded.research_id",
+      [key, researchId],
+    );
   }
   async setPossibleNotes(key: string, notes: string) {
-    const data = check(await this.sb.from("possible").update({ notes }).eq("key", key).select("key"), "save notes");
-    return (data ?? []).length > 0;
+    return (await this.q("save notes", "update namelab.possible set notes = $2 where key = $1 returning key", [key, notes])).length > 0;
   }
   async deletePossible(key: string) {
-    const data = check(await this.sb.from("possible").delete().eq("key", key).select("key"), "remove from list");
-    return (data ?? []).length > 0;
+    return (await this.q("remove from list", "delete from namelab.possible where key = $1 returning key", [key])).length > 0;
   }
 }
 
@@ -201,13 +250,27 @@ const g = globalThis as unknown as { __namelabStore?: Store };
 
 export function store(): Store {
   if (g.__namelabStore) return g.__namelabStore;
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SECRET_KEY?.trim();
-  if (url && key) {
-    g.__namelabStore = new SupabaseStore(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }));
+  const url = process.env.NAMELAB_DATABASE_URL?.trim();
+  if (url) {
+    g.__namelabStore = pgStore(url);
   } else {
-    if (process.env.VERCEL) throw new Error("SUPABASE_URL and SUPABASE_SECRET_KEY must be set on Vercel.");
+    if (process.env.VERCEL) throw new Error("NAMELAB_DATABASE_URL must be set on Vercel.");
     g.__namelabStore = new MemoryStore();
   }
   return g.__namelabStore;
+}
+
+export function pgStore(url: string): Store & { end(): Promise<void> } {
+  const local = ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
+  const sql = postgres(url, {
+    // Supabase's pooler (port 6543) runs in transaction mode: no named prepared statements, no pipelining.
+    prepare: false,
+    max_pipeline: 1,
+    max: 5,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    query_timeout: 30,
+    ssl: local ? false : "require",
+  });
+  return Object.assign(new PgStore(sql), { end: () => sql.end() });
 }
