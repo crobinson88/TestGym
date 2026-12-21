@@ -26,12 +26,12 @@ describe("passcode", () => {
     expect(safeNext(null)).toBe("/generate");
   });
 
-  it("is open locally, locked with a passcode, and refuses to run open on Vercel", () => {
+  it("is open without a passcode, locally and on Vercel, and locked with one", () => {
     vi.stubEnv("APP_PASSCODE", "");
-    vi.stubEnv("VERCEL", "");
-    expect(gateMode()).toBe("open");
     vi.stubEnv("VERCEL", "1");
-    expect(gateMode()).toBe("misconfigured");
+    expect(gateMode()).toBe("open");
+    vi.stubEnv("APP_PASSCODE", "  ");
+    expect(gateMode()).toBe("open");
     vi.stubEnv("APP_PASSCODE", "x");
     expect(gateMode()).toBe("locked");
   });

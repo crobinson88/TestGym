@@ -16,9 +16,8 @@ export function sameText(a: string, b: string): boolean {
 
 export const configuredPasscode = () => process.env.APP_PASSCODE?.trim() || null;
 
-/** Locally the gate is off unless a passcode is set; on Vercel it is always on. */
-export const gateMode = (): "open" | "locked" | "misconfigured" =>
-  configuredPasscode() ? "locked" : process.env.VERCEL ? "misconfigured" : "open";
+/** The gate is off unless APP_PASSCODE is set. */
+export const gateMode = (): "open" | "locked" => (configuredPasscode() ? "locked" : "open");
 
 export function safeNext(next: string | null | undefined): string {
   return next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/api/") ? next : "/generate";

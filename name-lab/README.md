@@ -42,7 +42,7 @@ Then in the app:
 
 ## Put it online (Vercel + Supabase)
 
-The online version is one shared Name Lab: everyone with the passcode sees the same research and Possible list.
+The online version is one shared Name Lab: everyone with the link sees the same research and Possible list.
 
 1. **Database.** Name Lab keeps its data in its own `namelab` section (schema) of the TestGym Supabase project. It signs in as `namelab_app`, a database login that can use that section and nothing else: none of the gym, food, expense or email tables. The tables and the login are already set up (`supabase/schema.sql`, then `supabase/role.sql`). What's left is one password and one connection string:
    1. **Set the login's password.** In Supabase, open the TestGym project → **SQL Editor** → **New query**, and run this with a password you make up (letters, numbers and hyphens only, at least 24 characters):
@@ -55,18 +55,18 @@ The online version is one shared Name Lab: everyone with the passcode sees the s
 
    | Name | Value |
    | --- | --- |
-   | `APP_PASSCODE` | The passcode you'll give people. Use something long, like three random words |
    | `ANTHROPIC_API_KEY` | Your Anthropic key |
    | `GODADDY_PAT` | Your GoDaddy token (optional) |
    | `NAMELAB_DATABASE_URL` | The connection string from step 1 |
 
-   Then press **Deploy**. Vercel gives you a link like `name-lab-xxxx.vercel.app`: send that, plus the passcode, to whoever should use it.
-3. **Changing the passcode** (for example after someone leaves): change `APP_PASSCODE` in Vercel and redeploy. Everyone has to enter the new one.
+   Then press **Deploy**. Vercel gives you a link like `name-lab-xxxx.vercel.app`: send it to whoever should use it.
+3. **Optional passcode.** Anyone with the link can use the app, including running research on your Anthropic account. To require a passcode instead, add `APP_PASSCODE` in Vercel and redeploy; people then enter it once per device. Remove it to open the app up again.
 4. **If the database password ever leaks:** run the `alter role` line again with a new password, update `NAMELAB_DATABASE_URL` in Vercel and redeploy. The worst a leaked one could do is read or change Name Lab's own research.
 
 Good to know:
 
-- Without `APP_PASSCODE`, the online version refuses to open, so it can't be left public by accident. Search engines are told not to list it.
+- Search engines are told not to list the site, so only people you send the link to should find it.
+- It's worth setting a monthly spend limit for your Anthropic key in the Claude Console, as a cap on what the link can cost.
 - Each name gets about 4½ minutes of research (Vercel's Hobby plan stops a server task at 5 minutes). If one runs out of time, it says so; press **Re-run**. On Vercel Pro you can raise `researchTimeLimitSec` in `config.ts` and `maxDuration` in `src/app/api/research/route.ts`.
 - Research runs while someone has the **Research** page open. If everyone closes it, unfinished names wait and carry on the next time anyone opens it.
 - Vercel's free Hobby plan is meant for personal, non-commercial use; for a team at work, Vercel asks you to use Pro.
@@ -95,4 +95,4 @@ npm run typecheck
 npm run build
 ```
 
-Storage goes through `src/lib/store.ts`: Postgres (the `namelab` schema, via the `postgres` driver set up for Supabase's transaction pooler) when `NAMELAB_DATABASE_URL` is set, otherwise an in-memory store. `npm test` runs the store tests against Postgres too when `NAMELAB_TEST_DATABASE_URL` points at a throwaway database with `supabase/schema.sql` applied. Research rows are queued in the database; each poll of `GET /api/research` (the Research page polls every 2.5s while anything is unfinished) claims queued rows up to 3 running at once (`namelab.claim_research`) and runs them with `after()` once the response is sent. A row still "running" well past the time limit is marked as an error, since the server that ran it has gone. `src/middleware.ts` is the passcode gate (`APP_PASSCODE`; the cookie holds a hash of it).
+Storage goes through `src/lib/store.ts`: Postgres (the `namelab` schema, via the `postgres` driver set up for Supabase's transaction pooler) when `NAMELAB_DATABASE_URL` is set, otherwise an in-memory store. `npm test` runs the store tests against Postgres too when `NAMELAB_TEST_DATABASE_URL` points at a throwaway database with `supabase/schema.sql` applied. Research rows are queued in the database; each poll of `GET /api/research` (the Research page polls every 2.5s while anything is unfinished) claims queued rows up to 3 running at once (`namelab.claim_research`) and runs them with `after()` once the response is sent. A row still "running" well past the time limit is marked as an error, since the server that ran it has gone. `src/middleware.ts` is an optional passcode gate, on only when `APP_PASSCODE` is set (the cookie holds a hash of it).
