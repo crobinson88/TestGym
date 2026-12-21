@@ -1,0 +1,19 @@
+{
+  "minLetters": 4,
+  "maxLetters": 12,
+  "bannedSubstrings": [
+    { "text": "pay", "reason": "Contains \"Pay\" (no Pay or Payment)" },
+    { "text": "data", "reason": "Contains \"Data\" (a payment institution can't suggest it sells data)" },
+    { "text": "concentrix", "reason": "Links to Concentrix" },
+    { "text": "cnx", "reason": "Links to Concentrix (CNX)" }
+  ],
+  "bannedStartOrEnd": [
+    { "text": "intel", "reason": "Starts or ends with \"Intel\"" }
+  ],
+  "bannedEndings": [
+    { "text": "trix", "reason": "Ends in \"trix\", which echoes Concentrix" }
+  ],
+  "conflictDistance": 1,
+  "conflicts": ["Mercantix", "Pledg", "Pactflow", "Trademore", "Silkpay", "Loom", "Fabric"],
+  "ruledOut": ["Intelflow", "Intelargent", "Garintel", "Collecta", "Mercantrix", "Datadune", "SocietyFlow", "SilkPay", "ClubPay"]
+}
