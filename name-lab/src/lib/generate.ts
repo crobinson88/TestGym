@@ -2,7 +2,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { config } from "../../config";
 import { addUsage, anthropic, emptyUsage, FALLBACK_BETA, loadPrompt } from "./anthropic";
-import { db } from "./db";
+import { store } from "./store";
 import { MOCK_CANDIDATES } from "./fixtures";
 import { filterCandidates, nameKey, type Candidate, type Removed, type Rules } from "./rules";
 import { isMockAi, loadRules, loadSettings } from "./settings";
@@ -57,11 +57,6 @@ export function buildGeneratePrompt(input: GenerateInput, rules: Rules, business
   });
 }
 
-function researchedKeys(): Set<string> {
-  const rows = db().prepare("select distinct key from research where status='done'").all() as { key: string }[];
-  return new Set(rows.map((r) => r.key));
-}
-
 async function askClaude(prompt: string, model: string, usage: Usage): Promise<{ candidates: Candidate[]; usage: Usage }> {
   const res = await anthropic().beta.messages.parse({
     model,
@@ -78,10 +73,9 @@ async function askClaude(prompt: string, model: string, usage: Usage): Promise<{
 }
 
 export async function generateNames(input: GenerateInput): Promise<GenerateOutput> {
-  const rules = loadRules();
-  const settings = loadSettings();
+  const [rules, settings] = await Promise.all([loadRules(), loadSettings()]);
   const mock = isMockAi();
-  const researched = input.allowResearched ? new Set<string>() : researchedKeys();
+  const researched = input.allowResearched ? new Set<string>() : await store().researchedKeys();
   const seen = new Set(input.exclude.map(nameKey));
   const kept: Candidate[] = [];
   const removed: Removed[] = [];
@@ -113,16 +107,16 @@ export async function generateNames(input: GenerateInput): Promise<GenerateOutpu
     if (mock) break;
   }
 
-  const now = new Date().toISOString();
   const runId = crypto.randomUUID();
-  db()
-    .prepare("insert into runs(id,kind,created_at,input,model,usage,note) values(?,?,?,?,?,?,?)")
-    .run(runId, "generate", now, JSON.stringify(input), mock ? "mock" : settings.modelGenerate, JSON.stringify(usage), `${kept.length} kept, ${removed.length} removed`);
-  const upsert = db().prepare(
-    `insert into names(key,name,meaning,run_id,created_at) values(?,?,?,?,?)
-     on conflict(key) do update set meaning=excluded.meaning, run_id=excluded.run_id`,
-  );
-  for (const k of kept) upsert.run(nameKey(k.name), k.name, k.meaning, runId, now);
+  await store().insertRun({
+    id: runId,
+    kind: "generate",
+    input,
+    model: mock ? "mock" : settings.modelGenerate,
+    usage,
+    note: `${kept.length} kept, ${removed.length} removed`,
+  });
+  await store().upsertNames(kept.map((k) => ({ key: nameKey(k.name), name: k.name, meaning: k.meaning, run_id: runId })));
 
   return { names: kept, removed, usage, mock };
 }

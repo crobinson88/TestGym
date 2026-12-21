@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
-    "better-sqlite3": "^13.2.0",
+    "@supabase/supabase-js": "^2.120.1",
     "lucide-react": "^1.94.0",
     "next": "^15.5.31",
     "react": "^19.3.1",
@@ -22,7 +22,6 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

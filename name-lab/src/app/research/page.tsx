@@ -11,25 +11,29 @@ import { fmtDate, usageLine } from "@/lib/view";
 export default function ResearchPage() {
   const [rows, setRows] = useState<ResearchRow[] | null>(null);
 
+  const active = !!rows?.some((r) => r.status === "queued" || r.status === "running");
+
   useEffect(() => {
-    fetch("/api/research")
-      .then((r) => r.json())
-      .then((d) => setRows(d.rows))
-      .catch(() => setRows([]));
-    const es = new EventSource("/api/research/events");
-    es.onmessage = (ev) => {
-      const row = JSON.parse(ev.data) as ResearchRow;
-      setRows((prev) => {
-        if (!prev) return prev;
-        const i = prev.findIndex((r) => r.id === row.id);
-        if (i < 0) return [row, ...prev];
-        const next = [...prev];
-        next[i] = { ...row, saved: row.saved || prev[i].saved };
-        return next;
-      });
+    let stop = false;
+    const load = () =>
+      fetch("/api/research")
+        .then((r) => r.json())
+        .then((d: { rows?: ResearchRow[] }) => {
+          if (stop || !d.rows) return;
+          setRows((prev) => {
+            const saved = new Set((prev ?? []).filter((r) => r.saved).map((r) => r.id));
+            return d.rows!.map((r) => (saved.has(r.id) ? { ...r, saved: true } : r));
+          });
+        })
+        .catch(() => setRows((prev) => prev ?? []));
+    load();
+    // Polling also starts queued research on the server, so keep it going while anything is unfinished.
+    const timer = active ? setInterval(load, 2500) : undefined;
+    return () => {
+      stop = true;
+      clearInterval(timer);
     };
-    return () => es.close();
-  }, []);
+  }, [active]);
 
   const batches = useMemo(() => {
     const map = new Map<string, ResearchRow[]>();

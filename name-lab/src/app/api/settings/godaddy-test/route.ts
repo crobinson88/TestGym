@@ -8,17 +8,17 @@ export const runtime = "nodejs";
 
 export async function POST() {
   const cred = godaddyCredential();
-  if (!cred) return ok({ ok: false, message: "No GoDaddy key set. Add GODADDY_PAT (or key + secret) to .env.local." });
+  if (!cred) return ok({ ok: false, message: "No GoDaddy key set. Add GODADDY_PAT (or key + secret) to the environment variables." });
   const domain = config.godaddyTestDomain;
   try {
     const gd = (await godaddyCheck([domain], cred)).get(domain);
     if (!gd) throw new GoDaddyError("parse", "GoDaddy returned no result");
-    setGoDaddyStatus({ state: "ok", message: "Working" });
+    await setGoDaddyStatus({ state: "ok", message: "Working" });
     const price = gd.price !== null ? ` at ${money(gd.price, gd.currency)}/yr` : "";
     return ok({ ok: true, message: `Connected. ${domain} is ${gd.available ? `available${price}` : "not available"}.` });
   } catch (e) {
     const err = e as GoDaddyError;
-    setGoDaddyStatus({ state: err.kind === "denied" ? "denied" : "error", message: err.message });
+    await setGoDaddyStatus({ state: err.kind === "denied" ? "denied" : "error", message: err.message });
     return ok({ ok: false, message: err.message });
   }
 }

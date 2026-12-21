@@ -130,7 +130,7 @@ export default function SettingsPage() {
       <h1 className="text-title">Settings</h1>
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      <Section title="API keys" hint="Keys live in .env.local on this computer and are never shown or sent to the browser.">
+      <Section title="API keys" hint="Keys are set as environment variables on the server (.env.local when running locally, or Vercel’s settings) and are never shown or sent to the browser.">
         <dl className="grid grid-cols-[max-content_1fr] items-center gap-x-6 gap-y-2 text-detail">
           <dt className="font-semibold">Anthropic</dt>
           <dd><Pill tone={snap.keys.anthropic === "set" ? "ok" : "bad"}>{snap.keys.anthropic}</Pill></dd>
@@ -180,7 +180,7 @@ export default function SettingsPage() {
         <SaveRow saving={saving === "models"} saved={saved === "models"} onSave={() => save("models", { settings: { modelGenerate: settings.modelGenerate, modelResearch: settings.modelResearch, maxNamesPerRun: settings.maxNamesPerRun } })} />
       </Section>
 
-      <Section title="Naming rules" hint="Saved to rules.json. The generator is told these rules, and every name is checked against them in code.">
+      <Section title="Naming rules" hint="Shared by everyone using Name Lab. The generator is told these rules, and every name is checked against them in code.">
         <div className="grid gap-4 sm:grid-cols-3">
           <label className="block">
             <span className="text-name">Fewest letters</span>

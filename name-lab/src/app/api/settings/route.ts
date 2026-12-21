@@ -7,23 +7,24 @@ import { getGoDaddyStatus, isMockAi, isMockDomains, loadRules, loadSettings, sav
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function snapshot() {
+async function snapshot() {
   const cred = godaddyCredential();
+  const [settings, rules, godaddyStatus] = await Promise.all([loadSettings(), loadRules(), getGoDaddyStatus()]);
   return {
-    settings: loadSettings(),
+    settings,
     defaults: { businessContext: config.businessContext, modelGenerate: config.models.generate, modelResearch: config.models.research, maxNamesPerRun: config.maxNamesPerRun },
-    rules: loadRules(),
+    rules,
     keys: {
       anthropic: process.env.ANTHROPIC_API_KEY?.trim() ? "set" : "not set",
       godaddy: cred ? (cred.kind === "pat" ? "set (personal access token)" : "set (key + secret)") : "not set",
     },
-    godaddyStatus: getGoDaddyStatus(),
+    godaddyStatus,
     mock: { ai: isMockAi(), domains: isMockDomains() },
   };
 }
 
-export function GET() {
-  return ok(snapshot());
+export async function GET() {
+  return ok(await snapshot());
 }
 
 const isStrList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -39,7 +40,7 @@ export async function PUT(req: Request) {
     if (s.maxNamesPerRun !== undefined && (!Number.isInteger(max) || max < 1 || max > 30)) return fail("Max names per run must be 1 to 30");
     if (s.businessContext !== undefined && !s.businessContext.trim()) return fail("Business context can't be empty");
     if ((s.modelGenerate !== undefined && !s.modelGenerate.trim()) || (s.modelResearch !== undefined && !s.modelResearch.trim())) return fail("Model names can't be empty");
-    saveSettings({ ...s, maxNamesPerRun: s.maxNamesPerRun === undefined ? undefined : max });
+    await saveSettings({ ...s, maxNamesPerRun: s.maxNamesPerRun === undefined ? undefined : max });
   }
   if (b.rules) {
     const r = b.rules;
@@ -48,7 +49,7 @@ export async function PUT(req: Request) {
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < min) return fail("Letter range is invalid");
     if (!isStrList(r.conflicts) || !isStrList(r.ruledOut)) return fail("Lists must be text");
     if (!isBannedList(r.bannedSubstrings) || !isBannedList(r.bannedStartOrEnd) || !isBannedList(r.bannedEndings)) return fail("Each banned text needs a reason");
-    saveRules({
+    await saveRules({
       minLetters: min,
       maxLetters: max,
       bannedSubstrings: r.bannedSubstrings,
@@ -59,5 +60,5 @@ export async function PUT(req: Request) {
       ruledOut: r.ruledOut.map((x) => x.trim()).filter(Boolean),
     });
   }
-  return ok(snapshot());
+  return ok(await snapshot());
 }

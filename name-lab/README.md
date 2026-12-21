@@ -19,6 +19,7 @@ Desk checks, not legal clearance. Ask counsel to run full EU, French, UK and US 
    - Anthropic key: https://console.anthropic.com → API keys. Or, if you have the `ant` command line tool, run `ant auth login` instead and leave this line blank. If Claude Code ever warns that its own `/login` is expiring, run `/login` in Claude Code first.
    - GoDaddy: a personal access token goes in `GODADDY_PAT`. An older developer key goes in `GODADDY_API_KEY` and `GODADDY_API_SECRET` instead. GoDaddy is optional: without it, .com checks use RDAP only, with no prices.
    - `.env.local` never leaves your computer and is never committed.
+   - To use the shared online database from your computer, also add `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (see **Put it online**). Without them, local runs keep their data in memory.
 4. **Install the app:**
    ```
    npm install
@@ -39,14 +40,39 @@ Then in the app:
 - Go to **Settings** and press **Test GoDaddy connection**. If it says the account can't use availability checks, GoDaddy limits that API to some accounts; the app falls back to RDAP.
 - Each research run shows its token use and an estimated cost under every name. The cost depends mostly on how many searches Claude runs (web searches are $10 per 1,000, on top of tokens).
 
+## Put it online (Vercel + Supabase)
+
+The online version is one shared Name Lab: everyone with the passcode sees the same research and Possible list.
+
+1. **Database (Supabase).** Use a Supabase project just for Name Lab. In its SQL editor, run `supabase/schema.sql` once. Then, under **Project Settings → API Keys**, copy the project URL and a **secret** key (`sb_secret_…`).
+2. **Website (Vercel).** In Vercel: **Add New → Project**, import this GitHub repository, and set **Root Directory** to `name-lab`. Under **Environment Variables**, add:
+
+   | Name | Value |
+   | --- | --- |
+   | `APP_PASSCODE` | The passcode you'll give people. Use something long, like three random words |
+   | `ANTHROPIC_API_KEY` | Your Anthropic key |
+   | `GODADDY_PAT` | Your GoDaddy token (optional) |
+   | `SUPABASE_URL` | From step 1 |
+   | `SUPABASE_SECRET_KEY` | From step 1 |
+
+   Then press **Deploy**. Vercel gives you a link like `name-lab-xxxx.vercel.app`: send that, plus the passcode, to whoever should use it.
+3. **Changing the passcode** (for example after someone leaves): change `APP_PASSCODE` in Vercel and redeploy. Everyone has to enter the new one.
+
+Good to know:
+
+- Without `APP_PASSCODE`, the online version refuses to open, so it can't be left public by accident. Search engines are told not to list it.
+- Each name gets about 4½ minutes of research (Vercel's Hobby plan stops a server task at 5 minutes). If one runs out of time, it says so; press **Re-run**. On Vercel Pro you can raise `researchTimeLimitSec` in `config.ts` and `maxDuration` in `src/app/api/research/route.ts`.
+- Research runs while someone has the **Research** page open. If everyone closes it, unfinished names wait and carry on the next time anyone opens it.
+- Vercel's free Hobby plan is meant for personal, non-commercial use; for a team at work, Vercel asks you to use Pro.
+
 ## Where things live
 
 | What | Where |
 | --- | --- |
-| Naming rules, banned words, conflict and ruled-out lists | `rules.json` (also editable in Settings) |
+| Naming rules, banned words, conflict and ruled-out lists | Edited in Settings and stored in the database; `rules.json` is the starting set |
 | Models, limits, prices, default business context | `config.ts` (models, max names per run and business context can be overridden in Settings) |
 | Prompts sent to Claude | `prompts/generate.md`, `prompts/research.md` |
-| Saved runs, results and the Possible list | `data/namelab.db` (SQLite; back it up by copying the file) |
+| Saved runs, results and the Possible list | The Supabase database (tables in `supabase/schema.sql`). Run locally without Supabase keys and they're kept in memory until you stop the app |
 | Register quick links (TMview, USPTO, INPI, WIPO, UK IPO) | `src/lib/view.ts` → `registerLinks` |
 
 ## How the checks work
@@ -63,4 +89,4 @@ npm run typecheck
 npm run build
 ```
 
-Research jobs run in the Next.js server process (3 at a time) and stream progress to the browser over server-sent events. If the server restarts mid-run, those names are marked "Interrupted" and can be re-run.
+Storage goes through `src/lib/store.ts`: Supabase when `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are set, otherwise an in-memory store. Research rows are queued in the database; each poll of `GET /api/research` (the Research page polls every 2.5s while anything is unfinished) claims queued rows up to 3 running at once (`claim_research` in `supabase/schema.sql`) and runs them with `after()` once the response is sent. A row still "running" well past the time limit is marked as an error, since the server that ran it has gone. `src/middleware.ts` is the passcode gate (`APP_PASSCODE`; the cookie holds a hash of it).

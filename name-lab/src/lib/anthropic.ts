@@ -42,13 +42,18 @@ export function loadPrompt(file: string, vars: Record<string, string>): string {
   return raw.replace(/\{\{(\w+)\}\}/g, (m, k: string) => (k in vars ? vars[k] : m));
 }
 
+const KEY_HINT = process.env.VERCEL
+  ? "Add ANTHROPIC_API_KEY in Vercel's environment variables, then redeploy."
+  : "Add ANTHROPIC_API_KEY to .env.local, or run with MOCK_AI=1.";
+
 export function friendlyError(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return "Anthropic API key is missing or invalid. Add ANTHROPIC_API_KEY to .env.local.";
+  if (e instanceof Anthropic.APIUserAbortError) return "Stopped: it ran past the time limit.";
+  if (e instanceof Anthropic.AuthenticationError) return `Anthropic API key is missing or invalid. ${KEY_HINT}`;
   if (e instanceof Anthropic.RateLimitError) return "Anthropic rate limit hit. Wait a minute and try again.";
   if (e instanceof Anthropic.APIConnectionError) return "Couldn't reach the Anthropic API. Check your connection.";
   if (e instanceof Anthropic.APIError) return `Anthropic API error ${e.status}: ${e.message}`;
   if (e instanceof Error && /api key|apiKey|authentication/i.test(e.message)) {
-    return "Anthropic API key is missing. Add ANTHROPIC_API_KEY to .env.local, or run with MOCK_AI=1.";
+    return `Anthropic API key is missing. ${KEY_HINT}`;
   }
   return e instanceof Error ? e.message : String(e);
 }

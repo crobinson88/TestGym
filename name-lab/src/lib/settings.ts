@@ -1,8 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
 import { config } from "../../config";
-import { getSetting, setSetting } from "./db";
+import defaultRules from "../../rules.json";
 import type { Rules } from "./rules";
+import { store } from "./store";
 
 export type AppSettings = {
   businessContext: string;
@@ -11,36 +10,34 @@ export type AppSettings = {
   maxNamesPerRun: number;
 };
 
-const rulesPath = () => path.join(process.cwd(), "rules.json");
+export const DEFAULT_RULES = defaultRules as Rules;
 
-export function loadRules(): Rules {
-  return JSON.parse(fs.readFileSync(rulesPath(), "utf8")) as Rules;
+export const loadRules = () => store().getSetting<Rules>("rules", DEFAULT_RULES);
+
+export const saveRules = (rules: Rules) => store().setSetting("rules", rules);
+
+export async function loadSettings(): Promise<AppSettings> {
+  const s = store();
+  const [businessContext, modelGenerate, modelResearch, maxNamesPerRun] = await Promise.all([
+    s.getSetting("businessContext", config.businessContext),
+    s.getSetting("modelGenerate", config.models.generate),
+    s.getSetting("modelResearch", config.models.research),
+    s.getSetting("maxNamesPerRun", config.maxNamesPerRun),
+  ]);
+  return { businessContext, modelGenerate, modelResearch, maxNamesPerRun };
 }
 
-export function saveRules(rules: Rules) {
-  fs.writeFileSync(rulesPath(), JSON.stringify(rules, null, 2) + "\n");
-}
-
-export function loadSettings(): AppSettings {
-  return {
-    businessContext: getSetting("businessContext", config.businessContext),
-    modelGenerate: getSetting("modelGenerate", config.models.generate),
-    modelResearch: getSetting("modelResearch", config.models.research),
-    maxNamesPerRun: getSetting("maxNamesPerRun", config.maxNamesPerRun),
-  };
-}
-
-export function saveSettings(patch: Partial<AppSettings>) {
-  for (const [k, v] of Object.entries(patch)) if (v !== undefined) setSetting(k, v);
+export async function saveSettings(patch: Partial<AppSettings>) {
+  await Promise.all(Object.entries(patch).flatMap(([k, v]) => (v === undefined ? [] : [store().setSetting(k, v)])));
 }
 
 export type GoDaddyStatus = { state: "ok" | "denied" | "error" | "unknown"; message: string; at: string | null };
 
 export const getGoDaddyStatus = () =>
-  getSetting<GoDaddyStatus>("godaddyStatus", { state: "unknown", message: "Not tested yet", at: null });
+  store().getSetting<GoDaddyStatus>("godaddyStatus", { state: "unknown", message: "Not tested yet", at: null });
 
 export const setGoDaddyStatus = (s: Omit<GoDaddyStatus, "at">) =>
-  setSetting("godaddyStatus", { ...s, at: new Date().toISOString() });
+  store().setSetting("godaddyStatus", { ...s, at: new Date().toISOString() });
 
 export const isMockAi = () => process.env.MOCK_AI === "1";
 export const isMockDomains = () => process.env.MOCK_DOMAINS === "1";

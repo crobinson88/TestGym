@@ -150,14 +150,13 @@ export default function PossiblePage() {
             <div className="mt-4"><EmptyState icon={null} title="No names in this view">Choose &ldquo;All&rdquo; in the filters above.</EmptyState></div>
           ) : (
             <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
-              <table className="w-full min-w-[880px] text-left text-detail">
+              <table className="w-full min-w-[760px] text-left text-detail">
                 <thead className="bg-surface text-caption font-semibold text-muted uppercase">
                   <tr>
                     <th scope="col" className="p-4">Name</th>
                     <th scope="col" className="p-4">Checks</th>
                     <th scope="col" className="p-4">.com price</th>
                     <th scope="col" className="p-4">Notes</th>
-                    <th scope="col" className="p-4">Checked</th>
                     <th scope="col" className="p-4"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
@@ -170,6 +169,7 @@ export default function PossiblePage() {
                         <td className="max-w-56 p-4">
                           <span className="text-name">{i.result.name}</span>
                           {i.meaning && <span className="block text-muted">{i.meaning}</span>}
+                          <span className="mt-1 block text-caption text-muted">Checked {fmtDate(i.result.checked_at)}</span>
                         </td>
                         <td className="p-4">
                           <div className="flex flex-col items-start gap-1">
@@ -190,7 +190,6 @@ export default function PossiblePage() {
                             placeholder="Add a note"
                           />
                         </td>
-                        <td className="p-4 text-muted whitespace-nowrap">{fmtDate(i.result.checked_at)}</td>
                         <td className="p-4">
                           <div className="flex flex-col gap-1">
                             <Link href={`/research/${i.researchId}`} className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent-strong hover:text-accent-press">

@@ -44,6 +44,7 @@ export async function researchWithClaude(opts: {
   businessContext: string;
   model: string;
   onStage: (stage: AiStage) => void;
+  signal?: AbortSignal;
 }): Promise<{ output: ModelOutput; usage: Usage }> {
   const { name, domain, model } = opts;
   const prompt = loadPrompt("research.md", {
@@ -70,7 +71,7 @@ export async function researchWithClaude(opts: {
       ],
       messages,
       ...(container ? { container } : {}),
-    });
+    }, { signal: opts.signal });
     stream.on("contentBlock", (block) => {
       if (block.type === "server_tool_use") {
         const stage = stageForQuery(block.input);

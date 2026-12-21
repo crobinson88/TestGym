@@ -16,7 +16,10 @@ export function Nav() {
   const path = usePathname();
   const [count, setCount] = useState<number | null>(null);
 
+  const hidden = path === "/login";
+
   useEffect(() => {
+    if (hidden) return;
     const load = () =>
       fetch("/api/possible")
         .then((r) => r.json())
@@ -25,7 +28,9 @@ export function Nav() {
     load();
     window.addEventListener("namelab:possible", load);
     return () => window.removeEventListener("namelab:possible", load);
-  }, [path]);
+  }, [path, hidden]);
+
+  if (hidden) return null;
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">

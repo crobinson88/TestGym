@@ -11,6 +11,8 @@ export const config = {
   overGenerate: 60,
   maxNamesPerRun: 10,
   researchConcurrency: 3,
+  // Vercel stops a function after its maxDuration (300s on the Hobby plan); stop first so the row says why.
+  researchTimeLimitSec: 270,
   rdapConcurrency: 5,
   webSearchMaxUses: 15,
   webFetchMaxUses: 6,

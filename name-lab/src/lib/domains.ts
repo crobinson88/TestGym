@@ -1,5 +1,5 @@
 import { config } from "../../config";
-import { db } from "./db";
+import { store } from "./store";
 import { GoDaddyError, godaddyCheck, godaddyCredential } from "./godaddy";
 import { limiter } from "./limit";
 import { checkRdap, rdapUrl } from "./rdap";
@@ -63,26 +63,21 @@ export async function checkDomains(names: string[]): Promise<Record<string, Doma
   const results: Record<string, DomainCheck> = Object.fromEntries(names.map((n, i) => [n, rdap[i]]));
 
   const cred = godaddyCredential();
-  const denied = getGoDaddyStatus().state === "denied";
+  const denied = (await getGoDaddyStatus()).state === "denied";
   const free = names.filter((n) => results[n].status === "free");
   if (cred && !denied && free.length) {
     try {
       const gd = await godaddyCheck(free.map((n) => `${n.toLowerCase()}.com`), cred);
       for (const n of free) results[n] = mergeGoDaddy(results[n], gd.get(`${n.toLowerCase()}.com`) ?? null);
-      setGoDaddyStatus({ state: "ok", message: "Working" });
+      await setGoDaddyStatus({ state: "ok", message: "Working" });
     } catch (e) {
       const err = e as GoDaddyError;
-      setGoDaddyStatus({ state: err.kind === "denied" ? "denied" : "error", message: err.message });
+      await setGoDaddyStatus({ state: err.kind === "denied" ? "denied" : "error", message: err.message });
       for (const n of free) results[n] = { ...results[n], note: `${err.message}. Showing RDAP only.` };
     }
   }
 
-  const upsert = db().prepare(
-    `insert into names(key,name,com,created_at) values(?,?,?,?)
-     on conflict(key) do update set com=excluded.com`,
-  );
-  const now = new Date().toISOString();
-  for (const n of names) upsert.run(nameKey(n), n, JSON.stringify(results[n]), now);
+  await store().upsertNames(names.map((n) => ({ key: nameKey(n), name: n, com: results[n] })));
   return results;
 }
 
@@ -90,13 +85,13 @@ export async function godaddyForResearch(name: string): Promise<{ gd: GoDaddyRes
   if (isMockDomains()) return { gd: null };
   const cred = godaddyCredential();
   if (!cred) return { gd: null, note: "GoDaddy key not set" };
-  if (getGoDaddyStatus().state === "denied") return { gd: null, note: "GoDaddy account can't use availability checks" };
+  if ((await getGoDaddyStatus()).state === "denied") return { gd: null, note: "GoDaddy account can't use availability checks" };
   try {
     const m = await godaddyCheck([`${name.toLowerCase()}.com`], cred);
     return { gd: m.get(`${name.toLowerCase()}.com`) ?? null };
   } catch (e) {
     const err = e as GoDaddyError;
-    if (err.kind === "denied") setGoDaddyStatus({ state: "denied", message: err.message });
+    if (err.kind === "denied") await setGoDaddyStatus({ state: "denied", message: err.message });
     return { gd: null, note: err.message };
   }
 }
